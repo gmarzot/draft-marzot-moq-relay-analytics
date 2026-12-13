@@ -1,0 +1,3039 @@
+<!DOCTYPE html>
+<html lang="en" class="Internet-Draft">
+<head>
+<meta charset="utf-8">
+<meta content="Common,Latin" name="scripts">
+<meta content="initial-scale=1.0" name="viewport">
+<title>Relay Analytics and Diagnostics for Media over QUIC Transport</title>
+<meta content="Giovanni Marzot" name="author">
+<meta content="
+       Relays in a Media over QUIC Transport (MoQT) deployment observe what neither the
+publisher nor the subscriber of a track can: each session they serve, what they
+queue, drop, or serve from their cache, how a track travels between relays, and
+how loaded they are. 
+       This document defines how a relay reports these observations with the metric
+sets and Metric Reports of the MoQT analytics data model, how relays aggregate
+the reports of others, and how a collector joins the reports of publishers,
+relays, and subscribers into one account of a delivery. It aligns the points at
+which each of them counts the Objects of a track, so that their counts can be
+compared hop by hop. It defines a session-level track on which a relay gives the
+client of a session the relay's view of that session, and describes how this
+track and existing MoQT signals let a client learn, within limits that the relay
+sets, what happened to its own requests. 
+    " name="description">
+<meta content="xml2rfc 3.35.0" name="generator">
+<meta content="media over quic" name="keyword">
+<meta content="relay" name="keyword">
+<meta content="metrics" name="keyword">
+<meta content="analytics" name="keyword">
+<meta content="diagnostics" name="keyword">
+<meta content="draft-marzot-moq-relay-analytics-latest" name="ietf.draft">
+<!-- Generator version information:
+  xml2rfc 3.35.0
+    Python 3.14.10
+    ConfigArgParse 1.10.2
+    google-i18n-address 3.1.1
+    intervaltree 3.2.1
+    Jinja2 3.1.6
+    lxml 6.2.1
+    natsort 8.4.0
+    platformdirs 4.14.9
+    pycountry 24.6.1
+    PyYAML 6.0.4
+    requests 2.34.2
+    wcwidth 0.9.6
+-->
+<link href="draft-marzot-moq-relay-analytics.xml" rel="alternate" type="application/rfc+xml">
+<link href="#copyright" rel="license">
+<style type="text/css">@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C88, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-vietnamese.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C88, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-cyrillic.woff2') format('woff2');
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-vietnamese.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C88, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-cyrillic.woff2') format('woff2');
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-vietnamese.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: local('Lora SemiBold'), local('Lora-SemiBold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-semibold-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Oxygen Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Oxygen Mono'), local('OxygenMono-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/oxygenmono-regular-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Oxygen Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Oxygen Mono'), local('OxygenMono-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/oxygenmono-regular-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-greek.woff2') format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-greek.woff2') format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light dark;
+  --background-color: #fff;
+  --text-color: #222;
+  --title-color: #191919;
+  --link-color: #2a6496;
+  --highlight-color: #f9f9f9;
+  --line-color: #eee;
+  --pilcrow-weak: #ddd;
+  --pilcrow-strong: #bbb;
+  --small-font-size: 14.5px;
+  --font-mono: 'Oxygen Mono', monospace;
+  --font-title: "Sofia Sans Semi Condensed", sans-serif;
+  scrollbar-color: #bbb #eee;
+}
+body {
+  max-width: 600px;
+  margin: 75px auto;
+  padding: 0 5px;
+  color: var(--text-color);
+  background-color: var(--background-color);
+  font: 16px/22px "Lora", serif;
+  scroll-behavior: smooth;
+}
+
+.ears {
+  display: none;
+}
+
+/* headings */
+section {
+  clear: both;
+}
+.section-number {
+  padding-right: 0.5em;
+}
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-title);
+  font-weight: 680;
+  margin: 0.8em 0 0.3em;
+  font-size-adjust: 0.5;
+  color: var(--title-color);
+}
+h1 {
+  &#title {
+    font-size: 32px;
+    line-height: 40px;
+    clear: both;
+    margin: 1.5em 0 0.2em;
+  }
+  &#rfcnum {
+    margin: 1.5em 0 0.2em;
+    & + h1#title {
+      margin: 0.2em 0;
+    }
+  }
+}
+
+h1, h2, h3 {
+  font-size: 22px;
+  line-height: 27px;
+}
+h4, h5, h6 {
+  font-size: 20px;
+  line-height: 24px;
+}
+
+/* general structure */
+.author {
+  padding-bottom: 0.3em;
+  vertical-align: top;
+}
+#abstract+p {
+  font-size: 18px;
+  line-height: 24px;
+  & code, & samp, & tt {
+    font-size: 16px;
+    line-height: 0;
+  }
+}
+
+p {
+  padding: 0;
+  margin: 0.5em 0;
+  text-align: left;
+}
+div {
+  margin: 0;
+}
+.alignRight {
+  margin: 1em 0;
+  &.art-text {
+    background-color: var(--highlight-color);
+    border: 1px solid var(--line-color);
+    border-radius: 3px;
+    padding: 0.5em 1em 0;
+    margin-bottom: 0.5em;
+    & pre {
+      padding: 0;
+      width: auto;
+    }
+  }
+  & > *:first-child {
+    border: none;
+    margin: 0;
+    float: right;
+    clear: both;
+  }
+  & > *:nth-child(2) {
+    clear: both;
+    display: block;
+    border: none;
+  }
+}
+svg {
+  display: block;
+  /* font-family isn't space-separated, but =~ will have to do */
+  &[font-family~="monospace" i], & [font-family~="monospace" i] {
+    font-family: var(--font-mono);
+  }
+}
+.alignCenter {
+  margin: 1em 0;
+  &.art-text {
+    background-color: var(--highlight-color);
+    border: 1px solid var(--line-color);
+    border-radius: 3px;
+    padding: 0.5em 1em 0;
+    margin-bottom: 0.5em;
+    & pre {
+      padding: 0;
+      width: auto;
+    }
+  }
+  & > *:first-child {
+    border: none;
+    /* this isn't optimal, but it's an existence proof.  PrinceXML doesn't
+       support flexbox yet.
+    */
+    display: table;
+    margin: 0 auto;
+  }
+}
+
+/* lists */
+ol, ul {
+  padding: 0;
+  margin: 0 0 0.5em 2em;
+  & :is(ol, ul) {
+    margin-left: 1em;
+  }
+}
+li {
+  margin: 0 0 0.25em 0;
+}
+ul.empty, .ulEmpty {
+  list-style-type: none;
+  & li {
+    margin-top: 0.5em;
+  }
+}
+:is(ul, ol).compact, .ulCompact, .olCompact {
+  margin: 0 0 0 2em;
+  & li {
+    margin: 0;
+    & :first-child { margin-top: 0; }
+    & :last-child { margin-bottom: 0; }
+  }
+}
+
+/* definition lists */
+dl {
+  clear: left;
+  --indent: 3ch;
+  /* --indent: attr(indent ch); not supported in any browser, but we can dream */
+  &.olPercent {
+    --indent: 5ch;
+    & > dt {
+      min-width: calc(var(--indent) - 2ch);
+      float: none;
+    }
+  }
+
+  dl > dd > & {
+    margin-top: 0.5em;
+    margin-bottom: 0;
+  }
+
+  &:not(.dlNewline) > dt {
+    float: left;
+    margin-right: 2ch;
+    min-width: 8ch;
+  }
+  & > dd {
+    margin-bottom: .8em;
+    margin-left: var(--indent) !important; /* stupid element overrides */
+    min-height: 2ex;
+  }
+}
+:is(dl.compact, .dlCompact) > dd {
+  margin-bottom: 0;
+  & > :is(:first-child, .break:first-child + *) {
+    margin-top: 0;
+  }
+  & > :is(:last-child) {
+    margin-bottom: 0;
+  }
+}
+:is(dd, span).break {
+  display: none;
+}
+
+/* links */
+a {
+  text-decoration: none;
+  &[href] {
+    color: var(--link-color);
+    &:hover { text-decoration: underline; }
+    &.selfRef {
+      color: var(--text-color);
+      &:hover {
+        text-decoration: none;
+        background-color: var(--highlight-color);
+      }
+    }
+  }
+}
+.iref + a[href].internal {
+  color: var(--text-color);
+}
+a.xref:is(.cite, .auto), :is(#status-of-memo, #copyright) a {
+  white-space: nowrap;
+}
+
+/* Figures */
+tt, code, pre {
+  background-color: var(--highlight-color);
+  font: 14px/22px var(--font-mono);
+}
+tt, code {
+  /* changing the font for inline elements leads to different ascender
+     and descender heights; as we want to retain baseline alignment,
+     remove leading to avoid altering the final height of lines
+     note: this fails if these blocks take an entire line,
+     a different solution would be great */
+  line-height: 0;
+}
+:is(h1, h2, h3, h4, h5, h6) :is(tt, code) {
+  font-size: 84%;
+}
+pre {
+  border: 1px solid var(--line-color);
+  font-size: 13.5px;
+  line-height: 16px;
+  letter-spacing: -0.2px;
+  margin: 5px;
+  padding: 5px;
+}
+img {
+  max-width: 100%;
+}
+figure {
+  margin: 0.5em 0;
+  padding: 0;
+  & blockquote {
+    margin: 0.8em 0.4em 0.4em;
+  }
+}
+figcaption, caption {
+  font-style: italic;
+  margin: 0.5em 1.5em;
+  text-align: left;
+  caption-side: bottom;
+}
+@media screen {
+  /* Auto-collapse boilerplate. */
+  :is(#status-of-memo, #copyright) {
+    & p {
+      margin: -2px 0;
+      max-height: 0;
+      transition: max-height 2s ease, margin 0.5s ease 0.5s;
+      overflow: hidden;
+    }
+    &:hover p,
+    & h2:target ~ p {
+      margin: 0.5em 0;
+      max-height: 500px;
+      overflow: auto;
+    }
+  }
+  pre, svg {
+    display: inline-block;
+    /* In the horizontal direction, sometimes people make over-sized figures.
+       Scrollbars for those is therefore necessary: auto adds them as necessary..
+       In the vertical direction, the line-height can combine with the font
+       asender/descender height to produce scrollbars: hidden avoids that. */
+    overflow: auto hidden;
+  }
+  pre {
+    max-width: 100%;
+    width: calc(100% - 22px - 1em);
+  }
+  svg {
+    max-width: calc(100% - 22px - 1em);
+  }
+  figure pre {
+    display: block;
+    width: calc(100% - 25px);
+  }
+  :is(pre, svg) + .pilcrow {
+    display: inline-block;
+    vertical-align: text-bottom;
+    padding-bottom: 8px;
+  }
+}
+
+/* aside, blockquote */
+aside, blockquote {
+  margin-left: 0;
+  padding: 0 2em;
+  font-style: italic;
+}
+blockquote {
+  margin: 1em 0;
+  border-left: 2px var(--pilcrow-strong) solid;
+}
+cite {
+  display: block;
+  text-align: right;
+  font-style: italic;
+}
+
+/* tables */
+table {
+  width: auto;
+  max-width: 100%;
+  margin: 0 0 1em;
+  border-collapse: collapse;
+  &.right { margin-left: auto; }
+  &.center { margin-left: auto; margin-right: auto; }
+  &.left { margin-right: auto; }
+  & .text-left { text-align: left; }
+  & .text-center { text-align: center; }
+  & .text-right { text-align: right; }
+  & caption {
+    margin: 0;
+    padding: 3px 0 3px 1em;
+  }
+  & p { margin: 0; }
+}
+
+thead, tbody {
+  border: 1px solid var(--line-color);
+}
+th, td {
+  text-align: left;
+  vertical-align: top;
+  padding: 5px 10px;
+}
+th {
+  background-color: var(--line-color);
+}
+:is(tr:nth-child(2n), thead+tbody > tr:nth-child(2n+1)) > td {
+  background-color: var(--background-color);
+}
+:is(tr:nth-child(2n+1), thead+tbody > tr:nth-child(2n)) > td {
+  background-color: var(--highlight-color);
+}
+
+/* pilcrow */
+a.pilcrow {
+  margin-left: 3px;
+  opacity: 0.2;
+  user-select: none;
+  &[href] {
+    color: var(--pilcrow-weak);
+    &:hover { text-decoration: none; }
+  }
+  @media not print {
+    :hover > &, &:focus {
+      opacity: 1;
+    }
+    &[href]:hover {
+      color: var(--pilcrow-strong);
+      background-color: transparent;
+    }
+  }
+  @media print {
+    display: none;
+  }
+}
+
+/* misc */
+hr {
+  border: 0;
+  border-top: 1px solid var(--line-color);
+}
+.bcp14 {
+  font-variant: small-caps;
+  font-weight: 600;
+  font-size: var(--small-font-size);
+}
+.role {
+  font-variant: all-small-caps;
+}
+sub, sup {
+  line-height: 1;
+  font-size: 80%;
+}
+
+/* info block */
+#identifiers {
+  margin: 0;
+  font-size: var(--small-font-size);
+  line-height: 18px;
+  --identifier-width: 15ch;
+  & dt {
+    width: var(--identifier-width);
+    min-width: var(--identifier-width);
+    clear: left;
+    float: left;
+    text-align: right;
+    margin-right: 1ch;
+  }
+  & dd {
+    margin: 0;
+    margin-left: calc(1em + var(--identifier-width)) !important;
+    min-width: 5em;
+  }
+  & .authors {
+    & .author {
+      display: inline-block;
+      margin-right: 1.5em;
+    }
+    & .org {
+      font-style: italic;
+    }
+  }
+}
+
+/* The prepared/rendered info at the very bottom of the page */
+.docInfo {
+  color: #999;
+  font-size: 0.9em;
+  font-style: italic;
+  margin-top: 2em;
+  & .prepared {
+    float: right;
+  }
+}
+
+/* table of contents */
+#toc {
+  padding: 0.75em 0 2em 0;
+  margin-bottom: 1em;
+
+  & nav {
+    & ul {
+      margin: 0 0.5em 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    & li {
+      line-height: 1.3em;
+      margin: 2px 0;
+      padding-left: 1.2em;
+      text-indent: -1.2em;
+    }
+  }
+  & a.xref {
+    white-space: normal;
+  }
+}
+
+.references {
+  & > dt {
+    text-align: right;
+    font-weight: bold;
+    min-width: 10ch;
+    margin-right: 1.5ch;
+    &:target::before {
+      content: "⇒";
+      margin: 0 10px 0 -25px;
+    }
+  }
+  & > dd {
+    margin-left: 12ch !important;
+    overflow: visible;
+    & .refInstance {
+      margin-bottom: 0.8em;
+    }
+    & .ascii {
+      margin-bottom: 0.25em;
+    }
+  }
+}
+
+#rfc\.index\.index + ul {
+  margin-left: 0;
+}
+
+/* authors */
+address.vcard {
+  font-style: normal;
+  max-width: 20em;
+  margin: 1em auto 1em 0;
+
+  & .nameRole {
+    font-weight: 700;
+    margin-left: 0;
+  }
+  & .label {
+    margin: 0.5em 0;
+  }
+  & .type {
+    display: none;
+  }
+  & .alternative-contact {
+    margin: 0.5em 0 0.25em 0;
+  }
+  & .non-ascii {
+    margin: 0 0 0 2em;
+  }
+  & div.left {
+    text-align: left;
+  }
+  & div.right {
+    text-align: right;
+  }
+}
+
+hr.addr {
+  border-top: 1px dashed;
+  margin: 0;
+  color: #ddd;
+  max-width: calc(100% - 16px);
+}
+@media (min-width: 500px) {
+  #authors-addresses {
+    & > section {
+      column-count: 2;
+      column-gap: 20px;
+    }
+    & > section > h2 {
+      column-span: all;
+    }
+    /* hack for break-inside: avoid-column */
+    & address {
+      display: inline-block;
+      break-inside: avoid-column;
+    }
+  }
+}
+
+/* Comments */
+.rfcEditorRemove {
+  & p:first-of-type {
+    font-style: italic;
+  }
+}
+.cref {
+  background-color: rgba(249, 232, 105, 0.3);
+  padding: 2px 4px;
+}
+.crefSource {
+  font-style: italic;
+}
+
+@media screen {
+  #toc {
+    & nav {
+      font-family: var(--font-title);
+      font-weight: 360;
+      & > ul { margin-bottom: 2em; }
+      & ul {
+        margin: 0 0 0 4px;
+        & :is(p, li) {
+          margin: 2px 0;
+        }
+      }
+    }
+    & a.toplink {
+      float: right;
+    }
+  }
+}
+@media not screen {
+  #toc a.toplink {
+    display: none;
+  }
+}
+
+
+/* TOC layout for smaller screens */
+@media screen and (max-width: 929px) {
+  #toc {
+    position: fixed;
+    z-index: 2;
+    top: 0;
+    right: 0;
+    padding: 1px 0 0 0;
+    margin: 0;
+    border-bottom: 1px solid #ccc;
+    opacity: 0.6;
+    & h2 {
+      margin: 0;
+      padding: 2px 0 2px 6px;
+      padding-right: 1em;
+      font-size: 18px;
+      line-height: 24px;
+      min-width: 190px;
+      text-align: right;
+      background-color: #444;
+      color: white;
+      cursor: pointer;
+      &::before { /* css hamburger */
+        float: right;
+        position: relative;
+        width: 1em;
+        height: 1px;
+        left: -164px;
+        margin: 8px 0 0 0;
+        background: white none repeat scroll 0 0;
+        box-shadow: 0 4px 0 0 white, 0 8px 0 0 white;
+        content: "";
+      }
+    }
+    & nav {
+      display: none;
+      background-color: var(--background-color);
+      padding: 0.5em 1em 1em;
+      overflow: auto;
+      overscroll-behavior: contain;
+      height: calc(100vh - 48px);
+      border-left: 1px solid #ddd;
+    }
+    &.active {
+      opacity: 1;
+      & nav { display: block; }
+    }
+    /* Make the collapsed ToC header render white on gray also when it's a link */
+    & h2 a,
+    & h2 a:is(:link, :focus, :hover),
+    & a.toplink,
+    & a.toplink:hover {
+      color: white;
+      background-color: #444;
+      text-decoration: none;
+    }
+    & a.toplink {
+      margin: 2px 0.5em 0;
+    }
+  }
+}
+
+/* TOC layout for wide screens */
+@media screen and (min-width: 930px) {
+  body {
+    padding-right: 360px;
+    padding-right: calc(min(180px + 20%, 500px));
+  }
+  #toc {
+    position: fixed;
+    bottom: 0;
+    right: 0;
+    right: calc(50vw - 480px);
+    width: 312px;
+    margin: 0;
+    padding: 0;
+    z-index: 1;
+    & h2 {
+      margin: 0;
+      padding: 0.25em 1em 1em 0;
+    }
+    & nav {
+      display: block;
+      height: calc(90vh - 84px);
+      bottom: 0;
+      padding: 0.5em 0 2em;
+      overflow: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+    }
+    & a.toplink {
+      margin: 8px 0.5em 0;
+    }
+  }
+  img { /* future proofing */
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+/* pagination */
+@media print {
+  body {
+    width: 100%;
+  }
+  p {
+    orphans: 3;
+    widows: 3;
+  }
+  #n-copyright-notice {
+    border-bottom: none;
+  }
+  #toc {
+    page-break-before: always;
+    border-top: none;
+    padding-top: 0;
+  }
+  #n-introduction {
+    page-break-before: always;
+  }
+  figure, pre, .vcard {
+    page-break-inside: avoid;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    page-break-after: avoid;
+  }
+  :is(h2, h3, h4, h5, h6)+*, dd {
+    page-break-before: avoid;
+  }
+  pre {
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    font-size: 10pt;
+  }
+  table {
+    border: 1px solid #ddd;
+  }
+  td {
+    border-top: 1px solid #ddd;
+  }
+}
+
+@page :first {
+  padding-top: 0;
+  @top-left {
+    content: normal;
+    border: none;
+  }
+  @top-center {
+    content: normal;
+    border: none;
+  }
+  @top-right {
+    content: normal;
+    border: none;
+  }
+}
+
+@page {
+  size: A4;
+  margin-bottom: 45mm;
+  padding-top: 20px;
+}
+
+/* Dark mode. */
+@media (prefers-color-scheme: dark) {
+:root {
+  --background-color: #121212;
+  --text-color: #f0f0f0;
+  --title-color: #fff;
+  --link-color: #4da4f0;
+  --highlight-color: #282828;
+  --line-color: #444;
+  --pilcrow-weak: #444;
+  --pilcrow-strong: #666;
+  scrollbar-color: #777 #333;
+}
+}
+
+/* SVG Trick: a prefix match works because only black and white are allowed */
+svg {
+  & :is([stroke="black"], [stroke^="#000"]) {
+    stroke: var(--text-color);
+  }
+  & :is([stroke="white"], [stroke^="#fff"]) {
+    stroke: var(--background-color);
+  }
+  & :is([fill="black"], [fill^="#000"], :not([fill], [fill] *)) {
+    fill: var(--text-color);
+  }
+  & :is([fill="white"], [fill^="#fff"]) {
+    fill: var(--background-color);
+  }
+}
+</style>
+
+</head>
+<body class="xml2rfc">
+<table class="ears">
+<thead><tr>
+<td class="left">Internet-Draft</td>
+<td class="center">MoQT Relay Analytics</td>
+<td class="right">December 2026</td>
+</tr></thead>
+<tfoot><tr>
+<td class="left">Marzot</td>
+<td class="center">Expires 16 June 2027</td>
+<td class="right">[Page]</td>
+</tr></tfoot>
+</table>
+<div id="external-metadata" class="document-information"></div>
+<div id="internal-metadata" class="document-information">
+<dl id="identifiers">
+<dt class="label-workgroup">Workgroup:</dt>
+<dd class="workgroup">Media Over QUIC</dd>
+<dt class="label-internet-draft">Internet-Draft:</dt>
+<dd class="internet-draft">draft-marzot-moq-relay-analytics-latest</dd>
+<dt class="label-published">Published:</dt>
+<dd class="published">
+<time datetime="2026-12-13" class="published">13 December 2026</time>
+    </dd>
+<dt class="label-intended-status">Intended Status:</dt>
+<dd class="intended-status">Standards Track</dd>
+<dt class="label-expires">Expires:</dt>
+<dd class="expires"><time datetime="2027-06-16">16 June 2027</time></dd>
+<dt class="label-authors">Author:</dt>
+<dd class="authors">
+<div class="author">
+      <div class="author-name">G. Marzot</div>
+<div class="org">Oracle</div>
+</div>
+</dd>
+</dl>
+</div>
+<h1 id="title">Relay Analytics and Diagnostics for Media over QUIC Transport</h1>
+<section id="section-abstract">
+      <h2 id="abstract"><a href="#abstract" class="selfRef">Abstract</a></h2>
+<p id="section-abstract-1">Relays in a Media over QUIC Transport (MoQT) deployment observe what neither the
+publisher nor the subscriber of a track can: each session they serve, what they
+queue, drop, or serve from their cache, how a track travels between relays, and
+how loaded they are.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
+<p id="section-abstract-2">This document defines how a relay reports these observations with the metric
+sets and Metric Reports of the MoQT analytics data model, how relays aggregate
+the reports of others, and how a collector joins the reports of publishers,
+relays, and subscribers into one account of a delivery. It aligns the points at
+which each of them counts the Objects of a track, so that their counts can be
+compared hop by hop. It defines a session-level track on which a relay gives the
+client of a session the relay's view of that session, and describes how this
+track and existing MoQT signals let a client learn, within limits that the relay
+sets, what happened to its own requests.<a href="#section-abstract-2" class="pilcrow">¶</a></p>
+</section>
+<section class="note rfcEditorRemove" id="section-note.1">
+      <h2 id="name-about-this-document">
+<a href="#name-about-this-document" class="section-name selfRef">About This Document</a>
+      </h2>
+<p id="section-note.1-1">This note is to be removed before publishing as an RFC.<a href="#section-note.1-1" class="pilcrow">¶</a></p>
+<p id="section-note.1-2">
+        The latest revision of this draft can be found at <span><a href="https://gmarzot.github.io/draft-marzot-moq-relay-analytics/draft-marzot-moq-relay-analytics.html">https://gmarzot.github.io/draft-marzot-moq-relay-analytics/draft-marzot-moq-relay-analytics.html</a></span>.
+        Status information for this document may be found at <span><a href="https://datatracker.ietf.org/doc/draft-marzot-moq-relay-analytics/">https://datatracker.ietf.org/doc/draft-marzot-moq-relay-analytics/</a></span>.<a href="#section-note.1-2" class="pilcrow">¶</a></p>
+<p id="section-note.1-3">
+        Discussion of this document takes place on the
+        Media Over QUIC Working Group mailing list (<span><a href="mailto:moq@ietf.org">mailto:moq@ietf.org</a></span>),
+        which is archived at <span><a href="https://mailarchive.ietf.org/arch/browse/moq/">https://mailarchive.ietf.org/arch/browse/moq/</a></span>.
+        Subscribe at <span><a href="https://www.ietf.org/mailman/listinfo/moq/">https://www.ietf.org/mailman/listinfo/moq/</a></span>.<a href="#section-note.1-3" class="pilcrow">¶</a></p>
+<p id="section-note.1-4">Source for this draft and an issue tracker can be found at
+        <span><a href="https://github.com/gmarzot/draft-marzot-moq-relay-analytics">https://github.com/gmarzot/draft-marzot-moq-relay-analytics</a></span>.<a href="#section-note.1-4" class="pilcrow">¶</a></p>
+</section>
+<div id="status-of-memo">
+<section id="section-boilerplate.1">
+        <h2 id="name-status-of-this-memo">
+<a href="#name-status-of-this-memo" class="section-name selfRef">Status of This Memo</a>
+        </h2>
+<p id="section-boilerplate.1-1">
+        This Internet-Draft is submitted in full conformance with the
+        provisions of BCP 78 and BCP 79.<a href="#section-boilerplate.1-1" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.1-2">
+        Internet-Drafts are working documents of the Internet Engineering Task
+        Force (IETF). Note that other groups may also distribute working
+        documents as Internet-Drafts. The list of current Internet-Drafts is
+        at <span><a href="https://datatracker.ietf.org/drafts/current/">https://datatracker.ietf.org/drafts/current/</a></span>.<a href="#section-boilerplate.1-2" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.1-3">
+        Internet-Drafts are draft documents valid for a maximum of six months
+        and may be updated, replaced, or obsoleted by other documents at any
+        time. It is inappropriate to use Internet-Drafts as reference
+        material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.1-4">
+        This Internet-Draft will expire on 16 June 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="copyright">
+<section id="section-boilerplate.2">
+        <h2 id="name-copyright-notice">
+<a href="#name-copyright-notice" class="section-name selfRef">Copyright Notice</a>
+        </h2>
+<p id="section-boilerplate.2-1">
+            Copyright (c) 2026 IETF Trust and the persons identified as the
+            document authors. All rights reserved.<a href="#section-boilerplate.2-1" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.2-2">
+            This document is subject to BCP 78 and the IETF Trust's Legal
+            Provisions Relating to IETF Documents
+            (<span><a href="https://trustee.ietf.org/license-info">https://trustee.ietf.org/license-info</a></span>) in effect on the date of
+            publication of this document. Please review these documents
+            carefully, as they describe your rights and restrictions with
+            respect to this document. Code Components extracted from this
+            document must include Revised BSD License text as described in
+            Section 4.e of the Trust Legal Provisions and are provided without
+            warranty as described in the Revised BSD License.<a href="#section-boilerplate.2-2" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="toc">
+<section id="section-toc.1">
+        <a href="#" onclick="scroll(0,0)" class="toplink">▲</a><h2 id="name-table-of-contents">
+<a href="#name-table-of-contents" class="section-name selfRef">Table of Contents</a>
+        </h2>
+<nav class="toc"><ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.1">
+            <p id="section-toc.1-1.1.1" class="keepWithNext"><a href="#section-1" class="auto internal xref">1</a>.  <a href="#name-introduction" class="internal xref">Introduction</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.1.2.1">
+                <p id="section-toc.1-1.1.2.1.1" class="keepWithNext"><a href="#section-1.1" class="auto internal xref">1.1</a>.  <a href="#name-division-of-work" class="internal xref">Division of Work</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.2">
+            <p id="section-toc.1-1.2.1" class="keepWithNext"><a href="#section-2" class="auto internal xref">2</a>.  <a href="#name-conventions-and-definitions" class="internal xref">Conventions and Definitions</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3">
+            <p id="section-toc.1-1.3.1"><a href="#section-3" class="auto internal xref">3</a>.  <a href="#name-analytics-data-flow" class="internal xref">Analytics Data Flow</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3.2.1">
+                <p id="section-toc.1-1.3.2.1.1"><a href="#section-3.1" class="auto internal xref">3.1</a>.  <a href="#name-who-observes-what" class="internal xref">Who Observes What</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.4">
+            <p id="section-toc.1-1.4.1"><a href="#section-4" class="auto internal xref">4</a>.  <a href="#name-counting-points" class="internal xref">Counting Points</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.4.2.1">
+                <p id="section-toc.1-1.4.2.1.1"><a href="#section-4.1" class="auto internal xref">4.1</a>.  <a href="#name-relations-between-the-count" class="internal xref">Relations Between the Counts</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.4.2.2">
+                <p id="section-toc.1-1.4.2.2.1"><a href="#section-4.2" class="auto internal xref">4.2</a>.  <a href="#name-locating-a-problem" class="internal xref">Locating a Problem</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5">
+            <p id="section-toc.1-1.5.1"><a href="#section-5" class="auto internal xref">5</a>.  <a href="#name-relay-metric-sets" class="internal xref">Relay Metric Sets</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.1">
+                <p id="section-toc.1-1.5.2.1.1"><a href="#section-5.1" class="auto internal xref">5.1</a>.  <a href="#name-reports-from-a-relay" class="internal xref">Reports from a Relay</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.2">
+                <p id="section-toc.1-1.5.2.2.1"><a href="#section-5.2" class="auto internal xref">5.2</a>.  <a href="#name-relay" class="internal xref">relay</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.3">
+                <p id="section-toc.1-1.5.2.3.1"><a href="#section-5.3" class="auto internal xref">5.3</a>.  <a href="#name-relay-track" class="internal xref">relay-track</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.4">
+                <p id="section-toc.1-1.5.2.4.1"><a href="#section-5.4" class="auto internal xref">5.4</a>.  <a href="#name-relay-link" class="internal xref">relay-link</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.5">
+                <p id="section-toc.1-1.5.2.5.1"><a href="#section-5.5" class="auto internal xref">5.5</a>.  <a href="#name-additional-members-of-subsc" class="internal xref">Additional Members of subscription</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.6">
+                <p id="section-toc.1-1.5.2.6.1"><a href="#section-5.6" class="auto internal xref">5.6</a>.  <a href="#name-following-a-track-across-re" class="internal xref">Following a Track Across Relays</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6">
+            <p id="section-toc.1-1.6.1"><a href="#section-6" class="auto internal xref">6</a>.  <a href="#name-aggregation" class="internal xref">Aggregation</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.1">
+                <p id="section-toc.1-1.6.2.1.1"><a href="#section-6.1" class="auto internal xref">6.1</a>.  <a href="#name-aggregating-metric-sets" class="internal xref">Aggregating Metric Sets</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.2">
+                <p id="section-toc.1-1.6.2.2.1"><a href="#section-6.2" class="auto internal xref">6.2</a>.  <a href="#name-aggregating-upstream" class="internal xref">Aggregating Upstream</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.3">
+                <p id="section-toc.1-1.6.2.3.1"><a href="#section-6.3" class="auto internal xref">6.3</a>.  <a href="#name-aggregating-across-relays" class="internal xref">Aggregating Across Relays</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.7">
+            <p id="section-toc.1-1.7.1"><a href="#section-7" class="auto internal xref">7</a>.  <a href="#name-session-level-analytics-tra" class="internal xref">Session-Level Analytics Track</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.7.2.1">
+                <p id="section-toc.1-1.7.2.1.1"><a href="#section-7.1" class="auto internal xref">7.1</a>.  <a href="#name-the-session-analytics-track" class="internal xref">The .session/analytics Track</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.7.2.2">
+                <p id="section-toc.1-1.7.2.2.1"><a href="#section-7.2" class="auto internal xref">7.2</a>.  <a href="#name-the-relays-view-of-a-sessio" class="internal xref">The Relay's View of a Session</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.7.2.3">
+                <p id="section-toc.1-1.7.2.3.1"><a href="#section-7.3" class="auto internal xref">7.3</a>.  <a href="#name-passing-on-the-relays-view" class="internal xref">Passing On the Relay's View</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.7.2.4">
+                <p id="section-toc.1-1.7.2.4.1"><a href="#section-7.4" class="auto internal xref">7.4</a>.  <a href="#name-client-reports-on-the-track" class="internal xref">Client Reports on the Track</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8">
+            <p id="section-toc.1-1.8.1"><a href="#section-8" class="auto internal xref">8</a>.  <a href="#name-client-visible-diagnostics" class="internal xref">Client-Visible Diagnostics</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8.2.1">
+                <p id="section-toc.1-1.8.2.1.1"><a href="#section-8.1" class="auto internal xref">8.1</a>.  <a href="#name-use-cases-and-mechanisms" class="internal xref">Use Cases and Mechanisms</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8.2.1.2.1">
+                    <p id="section-toc.1-1.8.2.1.2.1.1"><a href="#section-8.1.1" class="auto internal xref">8.1.1</a>.  <a href="#name-refused-requests" class="internal xref">Refused Requests</a></p>
+</li>
+                  <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8.2.1.2.2">
+                    <p id="section-toc.1-1.8.2.1.2.2.1"><a href="#section-8.1.2" class="auto internal xref">8.1.2</a>.  <a href="#name-stalled-subscriptions" class="internal xref">Stalled Subscriptions</a></p>
+</li>
+                  <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8.2.1.2.3">
+                    <p id="section-toc.1-1.8.2.1.2.3.1"><a href="#section-8.1.3" class="auto internal xref">8.1.3</a>.  <a href="#name-learning-whether-diagnostic" class="internal xref">Learning Whether Diagnostics Are Offered</a></p>
+</li>
+                  <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8.2.1.2.4">
+                    <p id="section-toc.1-1.8.2.1.2.4.1"><a href="#section-8.1.4" class="auto internal xref">8.1.4</a>.  <a href="#name-operator-assisted-incidents" class="internal xref">Operator-Assisted Incidents</a></p>
+</li>
+                </ul>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8.2.2">
+                <p id="section-toc.1-1.8.2.2.1"><a href="#section-8.2" class="auto internal xref">8.2</a>.  <a href="#name-requirements" class="internal xref">Requirements</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8.2.3">
+                <p id="section-toc.1-1.8.2.3.1"><a href="#section-8.3" class="auto internal xref">8.3</a>.  <a href="#name-what-remains-open" class="internal xref">What Remains Open</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.9">
+            <p id="section-toc.1-1.9.1"><a href="#section-9" class="auto internal xref">9</a>.  <a href="#name-joining-the-reports-of-a-de" class="internal xref">Joining the Reports of a Delivery</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.10">
+            <p id="section-toc.1-1.10.1"><a href="#section-10" class="auto internal xref">10</a>. <a href="#name-export-to-monitoring-system" class="internal xref">Export to Monitoring Systems</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.11">
+            <p id="section-toc.1-1.11.1"><a href="#section-11" class="auto internal xref">11</a>. <a href="#name-security-considerations" class="internal xref">Security Considerations</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.12">
+            <p id="section-toc.1-1.12.1"><a href="#section-12" class="auto internal xref">12</a>. <a href="#name-privacy-considerations" class="internal xref">Privacy Considerations</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.13">
+            <p id="section-toc.1-1.13.1"><a href="#section-13" class="auto internal xref">13</a>. <a href="#name-iana-considerations" class="internal xref">IANA Considerations</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.14">
+            <p id="section-toc.1-1.14.1"><a href="#section-14" class="auto internal xref"></a><a href="#name-use-of-generative-ai" class="internal xref">Use of Generative AI</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15">
+            <p id="section-toc.1-1.15.1"><a href="#section-15" class="auto internal xref"></a><a href="#name-references" class="internal xref">References</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15.2.1">
+                <p id="section-toc.1-1.15.2.1.1"><a href="#section-15.1" class="auto internal xref"></a><a href="#name-normative-references" class="internal xref">Normative References</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.15.2.2">
+                <p id="section-toc.1-1.15.2.2.1"><a href="#section-15.2" class="auto internal xref"></a><a href="#name-informative-references" class="internal xref">Informative References</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.16">
+            <p id="section-toc.1-1.16.1"><a href="#appendix-A" class="auto internal xref">Appendix A</a>.  <a href="#name-cddl" class="internal xref">CDDL</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.17">
+            <p id="section-toc.1-1.17.1"><a href="#appendix-B" class="auto internal xref">Appendix B</a>.  <a href="#name-open-issues" class="internal xref">Open Issues</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.18">
+            <p id="section-toc.1-1.18.1"><a href="#appendix-C" class="auto internal xref"></a><a href="#name-acknowledgments" class="internal xref">Acknowledgments</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.19">
+            <p id="section-toc.1-1.19.1"><a href="#appendix-D" class="auto internal xref"></a><a href="#name-authors-address" class="internal xref">Author's Address</a></p>
+</li>
+        </ul>
+</nav>
+</section>
+</div>
+<div id="introduction">
+<section id="section-1">
+      <h2 id="name-introduction">
+<a href="#section-1" class="section-number selfRef">1. </a><a href="#name-introduction" class="section-name selfRef">Introduction</a>
+      </h2>
+<p id="section-1-1">A MoQT <span>[<a href="#MOQT" class="cite xref">MOQT</a>]</span> subscriber terminates only the last hop of a path that can cross
+several relays. When delivery degrades, what the subscriber can measure locally
+rarely tells it why. The cause can lie at the publisher, at any relay, on a link
+between relays, or on the last hop, and the subscriber cannot see past its own
+session. The relay that serves it knows more, and so does each relay upstream.<a href="#section-1-1" class="pilcrow">¶</a></p>
+<p id="section-1-2"><span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span> defines a data model for MoQT measurements: metric sets that any
+endpoint can report, a Metric Report that carries them, the delivery of reports as
+Objects on analytics tracks, and a session identifier that lets the reports of the
+two endpoints of a session be joined. This document completes that model for
+relays, so that the two documents together describe every report in a MoQT
+delivery, where it travels, and how it relates to the others. This document
+defines:<a href="#section-1-2" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-1-3.1">
+          <p id="section-1-3.1.1">the flows of analytics among publishers, relays, subscribers, and collectors
+(<a href="#flow" class="auto internal xref">Section 3</a>);<a href="#section-1-3.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-3.2">
+          <p id="section-1-3.2.1">the points at which each of them counts the Objects of a track, and the
+relations between those counts (<a href="#counting" class="auto internal xref">Section 4</a>);<a href="#section-1-3.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-3.3">
+          <p id="section-1-3.3.1">metric sets with which a relay describes itself, the tracks it carries, and its
+links to other relays, and the members that it adds to a subscription
+(<a href="#relay-metrics" class="auto internal xref">Section 5</a>);<a href="#section-1-3.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-3.4">
+          <p id="section-1-3.4.1">the aggregation of metric sets at a relay and across relays (<a href="#aggregation" class="auto internal xref">Section 6</a>);<a href="#section-1-3.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-3.5">
+          <p id="section-1-3.5.1">a session-level track on which a relay and its peer exchange analytics about
+their session (<a href="#session-track" class="auto internal xref">Section 7</a>);<a href="#section-1-3.5.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-3.6">
+          <p id="section-1-3.6.1">how a client uses that track, and existing MoQT signals, to diagnose its own
+requests (<a href="#diagnostics" class="auto internal xref">Section 8</a>); and<a href="#section-1-3.6.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-1-3.7">
+          <p id="section-1-3.7.1">how a collector joins the reports of a delivery (<a href="#joining" class="auto internal xref">Section 9</a>).<a href="#section-1-3.7.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-1-4">The diagnostics in <a href="#diagnostics" class="auto internal xref">Section 8</a> address the problem described in
+<span>[<a href="#ISSUE1692" class="cite xref">ISSUE1692</a>]</span> and <span>[<a href="#RELAY-DIAG" class="cite xref">RELAY-DIAG</a>]</span>: how a client can learn from its relay why one of
+its requests failed or stalled, without the relay disclosing more about itself or
+about other clients than it chooses to.<a href="#section-1-4" class="pilcrow">¶</a></p>
+<div id="division-of-work">
+<section id="section-1.1">
+        <h3 id="name-division-of-work">
+<a href="#section-1.1" class="section-number selfRef">1.1. </a><a href="#name-division-of-work" class="section-name selfRef">Division of Work</a>
+        </h3>
+<p id="section-1.1-1">The following table shows where each part of the model is specified.<a href="#section-1.1-1" class="pilcrow">¶</a></p>
+<span id="name-division-of-work-2"></span><table class="center" id="table-1">
+          <caption>
+<a href="#table-1" class="selfRef">Table 1</a>:
+<a href="#name-division-of-work-2" class="selfRef">Division of Work</a>
+          </caption>
+<thead>
+            <tr>
+              <th class="text-left" rowspan="1" colspan="1">Topic</th>
+              <th class="text-left" rowspan="1" colspan="1">Specified in</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Value types, optionality, lifetime, and identifiers</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Metric sets that any endpoint reports</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Metric Reports, analytics tracks, and their delivery</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">The SESSION_UID Setup Option</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Analytics flows and counting points</td>
+              <td class="text-left" rowspan="1" colspan="1">This document</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Metric sets of a relay</td>
+              <td class="text-left" rowspan="1" colspan="1">This document</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Aggregation</td>
+              <td class="text-left" rowspan="1" colspan="1">This document</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">The session-level analytics track and diagnostics</td>
+              <td class="text-left" rowspan="1" colspan="1">This document</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Joining the reports of a delivery</td>
+              <td class="text-left" rowspan="1" colspan="1">This document</td>
+            </tr>
+          </tbody>
+        </table>
+</section>
+</div>
+</section>
+</div>
+<div id="conventions-and-definitions">
+<section id="section-2">
+      <h2 id="name-conventions-and-definitions">
+<a href="#section-2" class="section-number selfRef">2. </a><a href="#name-conventions-and-definitions" class="section-name selfRef">Conventions and Definitions</a>
+      </h2>
+<p id="section-2-1">The key words "<span class="bcp14">MUST</span>", "<span class="bcp14">MUST NOT</span>", "<span class="bcp14">REQUIRED</span>", "<span class="bcp14">SHALL</span>", "<span class="bcp14">SHALL NOT</span>", "<span class="bcp14">SHOULD</span>", "<span class="bcp14">SHOULD NOT</span>", "<span class="bcp14">RECOMMENDED</span>", "<span class="bcp14">NOT RECOMMENDED</span>",
+"<span class="bcp14">MAY</span>", and "<span class="bcp14">OPTIONAL</span>" in this document are to be interpreted as
+described in BCP 14 <span>[<a href="#RFC2119" class="cite xref">RFC2119</a>]</span> <span>[<a href="#RFC8174" class="cite xref">RFC8174</a>]</span> when, and only when, they
+appear in all capitals, as shown here.<a href="#section-2-1" class="pilcrow">¶</a></p>
+<p id="section-2-2">This document uses the terms defined in <span>[<a href="#MOQT" class="cite xref">MOQT</a>]</span> and <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>, including
+Reporter, Collector, Metric Set, Member, Metric Report, Analytics Track,
+Collection Point, Reverse-Path Delivery, and Session UID. Client and server are
+the roles in a session, and publisher and subscriber are roles for a track. A relay
+is the server of the sessions that it accepts and the client of the sessions that
+it opens, and on each session it can be the subscriber of some tracks and the
+publisher of others. In addition:<a href="#section-2-2" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-2-3">
+        <dt id="section-2-3.1">Upstream, Downstream:</dt>
+        <dd style="margin-left: 1.5em" id="section-2-3.2">
+          <p id="section-2-3.2.1">Toward the publisher, and toward the subscribers, of the track under
+discussion.<a href="#section-2-3.2.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-2-3.3">Serving Relay:</dt>
+        <dd style="margin-left: 1.5em" id="section-2-3.4">
+          <p id="section-2-3.4.1">The relay at the other end of a subscriber's session.<a href="#section-2-3.4.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-2-3.5">Operator:</dt>
+        <dd style="margin-left: 1.5em" id="section-2-3.6">
+          <p id="section-2-3.6.1">The party that runs a relay.<a href="#section-2-3.6.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-2-3.7">Requesting Party:</dt>
+        <dd style="margin-left: 1.5em" id="section-2-3.8">
+          <p id="section-2-3.8.1">The party on whose behalf analytics about a delivery are collected, usually the
+service that publishes the content. Only a relay operated by or on behalf of the
+requesting party reads the Metric Reports of other reporters
+(<span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>).<a href="#section-2-3.8.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-2-3.9">Diagnostic:</dt>
+        <dd style="margin-left: 1.5em" id="section-2-3.10">
+          <p id="section-2-3.10.1">Information that a relay gives a client about that client's own session and
+requests, when the client asks for it. Analytics, by contrast, are reported
+periodically to a collector.<a href="#section-2-3.10.1" class="pilcrow">¶</a></p>
+</dd>
+      <dd class="break"></dd>
+</dl>
+</section>
+</div>
+<div id="flow">
+<section id="section-3">
+      <h2 id="name-analytics-data-flow">
+<a href="#section-3" class="section-number selfRef">3. </a><a href="#name-analytics-data-flow" class="section-name selfRef">Analytics Data Flow</a>
+      </h2>
+<p id="section-3-1"><a href="#fig-flow" class="auto internal xref">Figure 1</a> shows the flows of analytics in a delivery through two relays.<a href="#section-3-1" class="pilcrow">¶</a></p>
+<span id="name-analytics-flows"></span><div id="fig-flow">
+<figure id="figure-1">
+        <div class="alignLeft art-text artwork" id="section-3-2.1">
+<pre>
+ +----------------------------------------------------------+
+ |                        Collectors                        |
+ +---^----------------^----------------^---------------^----+
+     |                |                |               :
+     | F1             | F3, F4         | F3, F4        : F1
+     |                |                |               :
+ +---+-------+   +----+----+      +----+----+   +------+-----+
+ | Publisher |==&gt;| Relay A |=====&gt;| Relay B |==&gt;| Subscriber |
+ +-----------+   +----^----+      +--+---+--+   +------+-----+
+                      |              |   |             |
+                      +----- F4 -----+   +&lt;- F1, F2 --&gt;+
+
+ ===&gt;  media     ---&gt;  analytics     ...&gt;  analytics, if not
+                                           by reverse path
+</pre>
+</div>
+<figcaption><a href="#figure-1" class="selfRef">Figure 1</a>:
+<a href="#name-analytics-flows" class="selfRef">Analytics Flows</a>
+        </figcaption></figure>
+</div>
+<span id="name-analytics-flows-2"></span><table class="center" id="table-2">
+        <caption>
+<a href="#table-2" class="selfRef">Table 2</a>:
+<a href="#name-analytics-flows-2" class="selfRef">Analytics Flows</a>
+        </caption>
+<thead>
+          <tr>
+            <th class="text-left" rowspan="1" colspan="1">Flow</th>
+            <th class="text-left" rowspan="1" colspan="1">From, to</th>
+            <th class="text-left" rowspan="1" colspan="1">Carries</th>
+            <th class="text-left" rowspan="1" colspan="1">Specified in</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">F1</td>
+            <td class="text-left" rowspan="1" colspan="1">A publisher or subscriber, to its relay by reverse path or to another collection point</td>
+            <td class="text-left" rowspan="1" colspan="1">Its own metric sets</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>
+</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">F2</td>
+            <td class="text-left" rowspan="1" colspan="1">Either endpoint of a session, to the other</td>
+            <td class="text-left" rowspan="1" colspan="1">Metric sets about that session only</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <a href="#session-track" class="auto internal xref">Section 7</a>
+</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">F3</td>
+            <td class="text-left" rowspan="1" colspan="1">A relay, to its operator's collector</td>
+            <td class="text-left" rowspan="1" colspan="1">Its metric sets (<a href="#relay-metrics" class="auto internal xref">Section 5</a>)</td>
+            <td class="text-left" rowspan="1" colspan="1">This document and <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>
+</td>
+          </tr>
+          <tr>
+            <td class="text-left" rowspan="1" colspan="1">F4</td>
+            <td class="text-left" rowspan="1" colspan="1">A relay that aggregates, to an upstream relay or the requesting party's collector</td>
+            <td class="text-left" rowspan="1" colspan="1">Aggregated metric sets</td>
+            <td class="text-left" rowspan="1" colspan="1">
+              <a href="#aggregation" class="auto internal xref">Section 6</a>
+</td>
+          </tr>
+        </tbody>
+      </table>
+<p id="section-3-4">Each flow has its own audience:<a href="#section-3-4" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-3-5.1">
+          <p id="section-3-5.1.1">F1 reports are read by the requesting party. A relay that receives them on the
+reverse path forwards, aggregates, or redirects them as <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>
+describes, and reads them only if it is operated by or on behalf of the
+requesting party.<a href="#section-3-5.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-3-5.2">
+          <p id="section-3-5.2.1">F2 is the only flow from a relay to an ordinary client, and carries only
+measurements of that client's own session.<a href="#section-3-5.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-3-5.3">
+          <p id="section-3-5.3.1">F3 reports are read by the operator. They need not travel over MoQT: an operator
+can export the same metric sets to a monitoring system (<a href="#export" class="auto internal xref">Section 10</a>).<a href="#section-3-5.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li class="normal" id="section-3-5.4">
+          <p id="section-3-5.4.1">F4 reports are read by the requesting party, and contain only metric sets that
+the aggregating relay is permitted to read.<a href="#section-3-5.4.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-3-6">A collector joins the reports of all flows that it receives (<a href="#joining" class="auto internal xref">Section 9</a>). The
+operator's and the requesting party's collectors are the same when the operator
+runs its relays on behalf of the requesting party.<a href="#section-3-6" class="pilcrow">¶</a></p>
+<div id="observers">
+<section id="section-3.1">
+        <h3 id="name-who-observes-what">
+<a href="#section-3.1" class="section-number selfRef">3.1. </a><a href="#name-who-observes-what" class="section-name selfRef">Who Observes What</a>
+        </h3>
+<p id="section-3.1-1">Each quantity in a delivery is measured best by one party, usually the one that
+acts on it. A collector uses the measurement of that party when it has it.<a href="#section-3.1-1" class="pilcrow">¶</a></p>
+<span id="name-who-observes-what-2"></span><table class="center" id="table-3">
+          <caption>
+<a href="#table-3" class="selfRef">Table 3</a>:
+<a href="#name-who-observes-what-2" class="selfRef">Who Observes What</a>
+          </caption>
+<thead>
+            <tr>
+              <th class="text-left" rowspan="1" colspan="1">Quantity</th>
+              <th class="text-left" rowspan="1" colspan="1">Measured by</th>
+              <th class="text-left" rowspan="1" colspan="1">Metric sets</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Encoding of media</td>
+              <td class="text-left" rowspan="1" colspan="1">Publisher</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>media-source</code>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Objects published on a session</td>
+              <td class="text-left" rowspan="1" colspan="1">Publisher</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>outbound-track</code>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Objects received from upstream</td>
+              <td class="text-left" rowspan="1" colspan="1">Relay</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>relay-track</code>, <code>inbound-track</code>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Queueing, drops, and caching at a relay</td>
+              <td class="text-left" rowspan="1" colspan="1">Relay</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>relay</code>, <code>relay-track</code>, <code>subscription</code>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Loss, round-trip time, and congestion on a hop</td>
+              <td class="text-left" rowspan="1" colspan="1">The sender on that hop</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>transport</code>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Connections between relays</td>
+              <td class="text-left" rowspan="1" colspan="1">Relay</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>relay-link</code>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Load of a relay</td>
+              <td class="text-left" rowspan="1" colspan="1">Relay</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>relay</code>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Objects received, lost, and late at a subscriber</td>
+              <td class="text-left" rowspan="1" colspan="1">Subscriber</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>inbound-track</code>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Decoding and rendering</td>
+              <td class="text-left" rowspan="1" colspan="1">Subscriber</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>inbound-media</code>
+</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Playback, stalls, and latency</td>
+              <td class="text-left" rowspan="1" colspan="1">Subscriber</td>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>playback</code>
+</td>
+            </tr>
+          </tbody>
+        </table>
+<p id="section-3.1-3">Loss and congestion are known to the sender of the affected packets. The
+<code>transport</code> set that a relay reports for a subscriber's session describes the
+media sent to the subscriber, whereas the subscriber's own <code>transport</code> set
+describes what the subscriber sends (<span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>). This matters most for
+subscribers in web browsers, which can measure little of their transport, and is
+one reason for a relay to give its view to the client (F2).<a href="#section-3.1-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="counting">
+<section id="section-4">
+      <h2 id="name-counting-points">
+<a href="#section-4" class="section-number selfRef">4. </a><a href="#name-counting-points" class="section-name selfRef">Counting Points</a>
+      </h2>
+<p id="section-4-1">An Object of a track is counted at several points between its publisher and a
+subscriber. This section aligns those points, so that the counts of different
+reporters can be compared.<a href="#section-4-1" class="pilcrow">¶</a></p>
+<ol start="1" type="1" class="normal type-1" id="section-4-2">
+<li id="section-4-2.1">
+          <p id="section-4-2.1.1">The publisher counts the Objects that it sends on its session to the first
+relay, in <code>objectsSent</code> of its <code>outbound-track</code> set.<a href="#section-4-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-4-2.2">
+          <p id="section-4-2.2.1">Each relay counts the Objects that it receives, in <code>objectsReceived</code> of its
+<code>relay-track</code> set for the track, and of its <code>inbound-track</code> set for the
+session on which they arrive.<a href="#section-4-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-4-2.3">
+          <p id="section-4-2.3.1">For each subscription that it serves, a relay counts the Objects that it
+accepts into the forwarding path of that subscription, after its filters and
+policy, in <code>objectsObserved</code> (<a href="#subscription-members" class="auto internal xref">Section 5.5</a>).<a href="#section-4-2.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-4-2.4">
+          <p id="section-4-2.4.1">Each Object so accepted is then handed to the transport, counted in
+<code>objectsForwarded</code>; or dropped, counted in <code>objectsDropped</code>; or it is still
+held, counted in <code>queuedObjects</code>.<a href="#section-4-2.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-4-2.5">
+          <p id="section-4-2.5.1">The next relay downstream counts the Objects at step 2, and a subscriber counts
+them in <code>objectsReceived</code> of its <code>inbound-track</code> set. Objects that it
+determines not to have been received are counted in <code>objectsLost</code>.<a href="#section-4-2.5.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-4-2.6">
+          <p id="section-4-2.6.1">A subscriber that decodes and plays the media counts frames in its
+<code>inbound-media</code> set, and Objects not rendered in its <code>playback</code> set. How
+Objects map to frames depends on the packaging; with <span>[<a href="#LOC" class="cite xref">LOC</a>]</span>, each Object
+carries one frame.<a href="#section-4-2.6.1" class="pilcrow">¶</a></p>
+</li>
+      </ol>
+<div id="relations">
+<section id="section-4.1">
+        <h3 id="name-relations-between-the-count">
+<a href="#section-4.1" class="section-number selfRef">4.1. </a><a href="#name-relations-between-the-count" class="section-name selfRef">Relations Between the Counts</a>
+        </h3>
+<p id="section-4.1-1">A relay that reports <code>objectsObserved</code>, <code>objectsForwarded</code>, <code>objectsDropped</code>, and
+<code>queuedObjects</code> for a subscription <span class="bcp14">SHOULD</span> count them so that, in every
+<code>subscription</code> set, <code>objectsObserved</code> equals the sum of the other three. An Object
+of which only part has been handed to the transport is counted in <code>queuedObjects</code>
+until its handoff completes.<a href="#section-4.1-1" class="pilcrow">¶</a></p>
+<p id="section-4.1-2">Across one hop, over an interval much longer than Objects take to cross it, the
+increase in the sender's count of Objects sent or forwarded is at least the
+increase in the receiver's count of Objects received. The difference consists of Objects in flight, Objects lost in transport
+(for example, datagrams), and Objects on streams that the sender reset after
+handing them to the transport. A difference that persists and grows locates
+trouble on that hop. A brief difference reflects Objects in flight and means
+nothing.<a href="#section-4.1-2" class="pilcrow">¶</a></p>
+<p id="section-4.1-3">Counts are comparable only when they are made alike:<a href="#section-4.1-3" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-4.1-4.1">
+            <p id="section-4.1-4.1.1">Distinct Objects: a relay counts each distinct, complete Object at most once in
+each member. A subscriber reports Objects received more than once in
+<code>duplicates</code> (<span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>).<a href="#section-4.1-4.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-4.1-4.2">
+            <p id="section-4.1-4.2.1">Scope: a <code>subscription</code> set counts one subscription, whereas an <code>inbound-track</code>
+or <code>outbound-track</code> set counts one track on one session. A subscriber's
+<code>inbound-track</code> set compares with the <code>outbound-track</code> set of its serving relay
+for the same session. The <code>objectsSent</code> of that <code>outbound-track</code> set is the sum
+of <code>objectsForwarded</code> over the subscriptions to the track on that session.<a href="#section-4.1-4.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-4.1-4.3">
+            <p id="section-4.1-4.3.1">Resets: increases are computed within one metric set <code>id</code> on each side, since a
+new <code>id</code> marks a reset of its counters (<span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>).<a href="#section-4.1-4.3.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-4.1-4.4">
+            <p id="section-4.1-4.4.1">Time: reporters sample at different times with different clocks. Collectors
+compare increases over overlapping intervals, never cumulative totals.<a href="#section-4.1-4.4.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+<div id="locating">
+<section id="section-4.2">
+        <h3 id="name-locating-a-problem">
+<a href="#section-4.2" class="section-number selfRef">4.2. </a><a href="#name-locating-a-problem" class="section-name selfRef">Locating a Problem</a>
+        </h3>
+<p id="section-4.2-1">The following table shows where to look, given how the counts of a track change
+over an interval. It indicates where a problem is likely to be, not its cause.<a href="#section-4.2-1" class="pilcrow">¶</a></p>
+<span id="name-locating-a-problem-2"></span><table class="center" id="table-4">
+          <caption>
+<a href="#table-4" class="selfRef">Table 4</a>:
+<a href="#name-locating-a-problem-2" class="selfRef">Locating a Problem</a>
+          </caption>
+<thead>
+            <tr>
+              <th class="text-left" rowspan="1" colspan="1">What the counts show</th>
+              <th class="text-left" rowspan="1" colspan="1">Where to look</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>objectsReceived</code> stops increasing at the serving relay and at every relay upstream of it</td>
+              <td class="text-left" rowspan="1" colspan="1">The publisher, or its session to the first relay</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>objectsReceived</code> increases at one relay but not at the next relay downstream</td>
+              <td class="text-left" rowspan="1" colspan="1">The first of the two relays, or the connection between them (<code>relay-link</code>)</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>objectsObserved</code> increases, <code>objectsForwarded</code> does not, and <code>queuedObjects</code> rises</td>
+              <td class="text-left" rowspan="1" colspan="1">Sending toward the subscriber: the relay's <code>transport</code> set for the session (<code>cwndBlockedTime</code>, <code>flowBlockedTime</code>), or the relay's load (<code>relay</code>)</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>objectsObserved</code> and <code>objectsDropped</code> increase together</td>
+              <td class="text-left" rowspan="1" colspan="1">The relay's delivery timeouts or policy</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">
+                <code>objectsForwarded</code> increases, but the subscriber's <code>objectsReceived</code> does not</td>
+              <td class="text-left" rowspan="1" colspan="1">The last hop, or the subscriber's transport</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Objects arrive, but frames are not decoded or playback stalls</td>
+              <td class="text-left" rowspan="1" colspan="1">The subscriber's media or playback layer (<code>inbound-media</code>, <code>playback</code>)</td>
+            </tr>
+          </tbody>
+        </table>
+</section>
+</div>
+</section>
+</div>
+<div id="relay-metrics">
+<section id="section-5">
+      <h2 id="name-relay-metric-sets">
+<a href="#section-5" class="section-number selfRef">5. </a><a href="#name-relay-metric-sets" class="section-name selfRef">Relay Metric Sets</a>
+      </h2>
+<div id="reports-from-a-relay">
+<section id="section-5.1">
+        <h3 id="name-reports-from-a-relay">
+<a href="#section-5.1" class="section-number selfRef">5.1. </a><a href="#name-reports-from-a-relay" class="section-name selfRef">Reports from a Relay</a>
+        </h3>
+<p id="section-5.1-1">A relay is a Reporter in the sense of <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>, and marks its reports with
+<code>relay</code> set to <code>true</code> in the reporter map. The value types, optionality, lifetime
+and reset rules, identifiers, and extension rules of <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span> apply to the
+metric sets in this document. In particular, a relay omits a member that it cannot
+measure, and every member other than <code>type</code>, <code>id</code>, and <code>timestamp</code> is <span class="bcp14">OPTIONAL</span>.<a href="#section-5.1-1" class="pilcrow">¶</a></p>
+<p id="section-5.1-2">A relay reports the following:<a href="#section-5.1-2" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-5.1-3.1">
+            <p id="section-5.1-3.1.1">one <code>relay</code> set, which describes the relay as a whole (<a href="#relay-set" class="auto internal xref">Section 5.2</a>);<a href="#section-5.1-3.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-5.1-3.2">
+            <p id="section-5.1-3.2.1"><code>relay-track</code> sets for the tracks it carries (<a href="#relay-track-set" class="auto internal xref">Section 5.3</a>), and
+<code>relay-link</code> sets for its connections to other relays (<a href="#relay-link-set" class="auto internal xref">Section 5.4</a>);<a href="#section-5.1-3.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-5.1-3.3">
+            <p id="section-5.1-3.3.1">for each session, a <code>session</code> set with the relay's <code>role</code> in that session and
+its <code>sessionUid</code>, and a <code>transport</code> set. Because the relay sends the media that
+a subscriber receives, the packet loss, congestion window, and bytes in flight
+for that media are in the relay's <code>transport</code> set for the subscriber's session;<a href="#section-5.1-3.3.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-5.1-3.4">
+            <p id="section-5.1-3.4.1">for each session, <code>inbound-track</code> and <code>outbound-track</code> sets for the tracks that
+it receives and sends on that session, and <code>subscription</code> sets with the members
+of <a href="#subscription-members" class="auto internal xref">Section 5.5</a>; and<a href="#section-5.1-3.4.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-5.1-3.5">
+            <p id="section-5.1-3.5.1"><code>requests</code> sets, which count its requests by kind and outcome in both
+directions, for each session or for the relay as a whole. Each retry is a
+separate request.<a href="#section-5.1-3.5.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+<p id="section-5.1-4">A relay with many sessions need not report every per-session set to every
+collector. It can aggregate them (<a href="#aggregation" class="auto internal xref">Section 6</a>), and report the sets of
+individual sessions where a collector needs them, for example to join them with
+the reports of a subscriber (<a href="#joining" class="auto internal xref">Section 9</a>).<a href="#section-5.1-4" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="relay-set">
+<section id="section-5.2">
+        <h3 id="name-relay">
+<a href="#section-5.2" class="section-number selfRef">5.2. </a><a href="#name-relay" class="section-name selfRef">relay</a>
+        </h3>
+<p id="section-5.2-1">A <code>relay</code> set describes one relay: a process, or several that an operator runs as
+one. Counters cover all sessions of the relay.<a href="#section-5.2-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-5.2-2">
+          <dt id="section-5.2-2.1">
+<code>name</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.2">
+            <p id="section-5.2-2.2.1">Attribute. The name that the operator uses for the relay.<a href="#section-5.2-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.3">
+<code>region</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.4">
+            <p id="section-5.2-2.4.1">Attribute. Where the relay runs, as a deployment-defined name.<a href="#section-5.2-2.4.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.5">
+<code>software</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.6">
+            <p id="section-5.2-2.6.1">Attribute. The name and version of the relay implementation.<a href="#section-5.2-2.6.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.7">
+<code>startTime</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.8">
+            <p id="section-5.2-2.8.1">Attribute. The time at which the relay started, in milliseconds since the Unix
+epoch.<a href="#section-5.2-2.8.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.9">
+<code>sessions</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.10">
+            <p id="section-5.2-2.10.1">Gauge. Established MoQT sessions. Aggregated with <code>sum</code>.<a href="#section-5.2-2.10.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.11">
+<code>subscriptions</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.12">
+            <p id="section-5.2-2.12.1">Gauge. Established subscriptions that the relay serves. This counts local
+subscriptions, not viewers or end-to-end subscriptions. Aggregated with <code>sum</code>.<a href="#section-5.2-2.12.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.13">
+<code>subscribers</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.14">
+            <p id="section-5.2-2.14.1">Gauge. Sessions with at least one established subscription that the relay
+serves, other than the sessions of other relays. Aggregated with <code>sum</code>.<a href="#section-5.2-2.14.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.15">
+<code>publishers</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.16">
+            <p id="section-5.2-2.16.1">Gauge. Sessions that publish at least one track or namespace to the relay, other
+than the sessions of other relays. Aggregated with <code>sum</code>.<a href="#section-5.2-2.16.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.17">
+<code>tracks</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.18">
+            <p id="section-5.2-2.18.1">Gauge. Tracks for which the relay holds state. Aggregated with <code>sum</code>.<a href="#section-5.2-2.18.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.19">
+<code>fetches</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.20">
+            <p id="section-5.2-2.20.1">Gauge. Active FETCH requests. Aggregated with <code>sum</code>.<a href="#section-5.2-2.20.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.21">
+<code>bytesReceived</code>, <code>bytesSent</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.22">
+            <p id="section-5.2-2.22.1">Counter, bytes. Object payload bytes received and sent.<a href="#section-5.2-2.22.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.23">
+<code>queuedBytes</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.24">
+            <p id="section-5.2-2.24.1">Gauge, bytes. Unsent Object payload retained in forwarding queues that the relay
+manages, counted once per pending downstream delivery. This measures delivery
+backlog. It is not physical memory, and excludes buffers inside the transport.
+Aggregated with <code>sum</code>.<a href="#section-5.2-2.24.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.25">
+<code>objectsDropped</code>, <code>bytesDropped</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.26">
+            <p id="section-5.2-2.26.1">Counter. Objects, and Object payload bytes, that the relay chose not to send to a
+subscriber, for example because of a delivery timeout or because the subscriber
+fell too far behind, counted once per downstream delivery.<a href="#section-5.2-2.26.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.27">
+<code>deliveryTimeoutResets</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.28">
+            <p id="section-5.2-2.28.1">Counter. Data streams that the relay terminated because of a delivery timeout,
+counted once per stream and not once per affected Object.<a href="#section-5.2-2.28.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.29">
+<code>cacheHits</code>, <code>cacheMisses</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.30">
+            <p id="section-5.2-2.30.1">Counter. Object lookups satisfied, and not satisfied, by the relay cache.<a href="#section-5.2-2.30.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.31">
+<code>cacheBytes</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.32">
+            <p id="section-5.2-2.32.1">Gauge, bytes. Object payload held in the cache, counted once per Full Track Name,
+Group ID, and Object ID. It excludes metadata and is not physical memory.
+Aggregated with <code>sum</code>.<a href="#section-5.2-2.32.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.33">
+<code>processingTime</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.34">
+            <p id="section-5.2-2.34.1">Histogram, seconds. Time from receiving a request to forwarding it or
+responding.<a href="#section-5.2-2.34.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.35">
+<code>heldTime</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.36">
+            <p id="section-5.2-2.36.1">Histogram, seconds. Time Objects were held in a relay queue before being sent.<a href="#section-5.2-2.36.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.37">
+<code>availabilityTime</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.38">
+            <p id="section-5.2-2.38.1">Histogram, seconds. Time from receiving an Object to it being available to
+subscribers.<a href="#section-5.2-2.38.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.39">
+<code>cpuTime</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.40">
+            <p id="section-5.2-2.40.1">Counter, seconds. CPU time used by the relay.<a href="#section-5.2-2.40.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.41">
+<code>cpuCapacity</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.42">
+            <p id="section-5.2-2.42.1">Gauge. The number of CPUs available to the relay, which need not be an integer.
+Aggregated with <code>sum</code>. The CPU utilization over an interval is the increase of
+<code>cpuTime</code> divided by the length of the interval and by <code>cpuCapacity</code>.<a href="#section-5.2-2.42.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.43">
+<code>residentMemory</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.44">
+            <p id="section-5.2-2.44.1">Gauge, bytes. Resident memory of the relay. Aggregated with <code>sum</code>.<a href="#section-5.2-2.44.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.2-2.45">
+<code>duress</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.2-2.46">
+            <p id="section-5.2-2.46.1">Gauge. A deployment-defined load indicator between 0 and 1. Aggregated with
+<code>max</code>.<a href="#section-5.2-2.46.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+</section>
+</div>
+<div id="relay-track-set">
+<section id="section-5.3">
+        <h3 id="name-relay-track">
+<a href="#section-5.3" class="section-number selfRef">5.3. </a><a href="#name-relay-track" class="section-name selfRef">relay-track</a>
+        </h3>
+<p id="section-5.3-1">A <code>relay-track</code> set describes one track at the relay, over all sessions that
+receive it. A relay <span class="bcp14">MAY</span> instead report one set for all tracks of a namespace, and
+then omits <code>trackName</code>.<a href="#section-5.3-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-5.3-2">
+          <dt id="section-5.3-2.1">
+<code>namespace</code>, <code>trackName</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.3-2.2">
+            <p id="section-5.3-2.2.1">Attribute. The track namespace, as a list of strings, and the track name.<a href="#section-5.3-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.3-2.3">
+<code>source</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.3-2.4">
+            <p id="section-5.3-2.4.1">Attribute. <code>publisher</code> when the relay receives the track from a publisher, or
+<code>relay</code> when it receives the track from another relay.<a href="#section-5.3-2.4.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.3-2.5">
+<code>sourceId</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.3-2.6">
+            <p id="section-5.3-2.6.1">Attribute. The <code>id</code> of the <code>relay-link</code> set (<a href="#relay-link-set" class="auto internal xref">Section 5.4</a>) for the relay
+that the track comes from, or of the <code>session</code> set for its publisher.<a href="#section-5.3-2.6.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.3-2.7">
+<code>subscribers</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.3-2.8">
+            <p id="section-5.3-2.8.1">Gauge. Sessions that receive the track from this relay, other than the sessions
+of other relays. Aggregated with <code>sum</code>.<a href="#section-5.3-2.8.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.3-2.9">
+<code>relays</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.3-2.10">
+            <p id="section-5.3-2.10.1">Gauge. Other relays that receive the track from this relay. Aggregated with
+<code>sum</code>.<a href="#section-5.3-2.10.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.3-2.11">
+<code>objectsReceived</code>, <code>bytesReceived</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.3-2.12">
+            <p id="section-5.3-2.12.1">Counter. Objects, and Object payload bytes, received from the source.<a href="#section-5.3-2.12.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.3-2.13">
+<code>objectsSent</code>, <code>bytesSent</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.3-2.14">
+            <p id="section-5.3-2.14.1">Counter. Objects, and Object payload bytes, sent, counted once per receiving
+session.<a href="#section-5.3-2.14.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.3-2.15">
+<code>subscriberBytesSent</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.3-2.16">
+            <p id="section-5.3-2.16.1">Counter, bytes. The part of <code>bytesSent</code> that was sent to sessions other than the
+sessions of other relays.<a href="#section-5.3-2.16.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.3-2.17">
+<code>objectsDropped</code>, <code>bytesDropped</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.3-2.18">
+            <p id="section-5.3-2.18.1">Counter. As for the <code>relay</code> set.<a href="#section-5.3-2.18.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.3-2.19">
+<code>largestLocation</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.3-2.20">
+            <p id="section-5.3-2.20.1">Gauge. The largest Group and Object received. Aggregated with <code>max</code>, comparing
+Group first and then Object.<a href="#section-5.3-2.20.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+</section>
+</div>
+<div id="relay-link-set">
+<section id="section-5.4">
+        <h3 id="name-relay-link">
+<a href="#section-5.4" class="section-number selfRef">5.4. </a><a href="#name-relay-link" class="section-name selfRef">relay-link</a>
+        </h3>
+<p id="section-5.4-1">A <code>relay-link</code> set describes the connection between the reporting relay and one
+other relay, whichever protocol it uses.<a href="#section-5.4-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-5.4-2">
+          <dt id="section-5.4-2.1">
+<code>peer</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.4-2.2">
+            <p id="section-5.4-2.2.1">Attribute. The <code>name</code> in the <code>relay</code> set of the other relay.<a href="#section-5.4-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.4-2.3">
+<code>sessionId</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.4-2.4">
+            <p id="section-5.4-2.4.1">Attribute. The <code>id</code> of the <code>session</code> set, when the connection is a MoQT session.<a href="#section-5.4-2.4.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.4-2.5">
+<code>state</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.4-2.6">
+            <p id="section-5.4-2.6.1">Attribute. One of <code>connecting</code>, <code>connected</code>, or <code>down</code>.<a href="#section-5.4-2.6.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.4-2.7">
+<code>smoothedRtt</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.4-2.8">
+            <p id="section-5.4-2.8.1">Gauge, seconds. The smoothed round-trip time.<a href="#section-5.4-2.8.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.4-2.9">
+<code>bytesSent</code>, <code>bytesReceived</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.4-2.10">
+            <p id="section-5.4-2.10.1">Counter, bytes. Object payload bytes sent to and received from the other relay.<a href="#section-5.4-2.10.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+</section>
+</div>
+<div id="subscription-members">
+<section id="section-5.5">
+        <h3 id="name-additional-members-of-subsc">
+<a href="#section-5.5" class="section-number selfRef">5.5. </a><a href="#name-additional-members-of-subsc" class="section-name selfRef">Additional Members of subscription</a>
+        </h3>
+<p id="section-5.5-1">A relay reports a <code>subscription</code> set of <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span> for each subscription that
+it serves, with the following additional members. They describe the delivery of
+one track to one subscriber, as seen by the relay, and are counted as described in
+<a href="#counting" class="auto internal xref">Section 4</a>.<a href="#section-5.5-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-5.5-2">
+          <dt id="section-5.5-2.1">
+<code>objectsObserved</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.5-2.2">
+            <p id="section-5.5-2.2.1">Counter. Distinct, complete Objects accepted into the forwarding path of this
+subscription, after its filters and policy checks.<a href="#section-5.5-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.5-2.3">
+<code>objectsForwarded</code>, <code>bytesForwarded</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.5-2.4">
+            <p id="section-5.5-2.4.1">Counter. Distinct, complete Objects, and their payload bytes, handed to the
+outgoing transport for this subscription. The handoff does not establish
+receipt, decoding, or playback.<a href="#section-5.5-2.4.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.5-2.5">
+<code>objectsDropped</code>, <code>bytesDropped</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.5-2.6">
+            <p id="section-5.5-2.6.1">Counter. As for the <code>relay</code> set, for this subscription.<a href="#section-5.5-2.6.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.5-2.7">
+<code>queuedObjects</code>, <code>queuedBytes</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.5-2.8">
+            <p id="section-5.5-2.8.1">Gauge. Objects accepted for this subscription that the relay has not finished
+handing to the transport and has not dropped, and their unsent payload bytes.
+Excludes buffers inside the transport and the shared cache. Aggregated with
+<code>sum</code>.<a href="#section-5.5-2.8.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.5-2.9">
+<code>lastForwardAge</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.5-2.10">
+            <p id="section-5.5-2.10.1">Gauge, seconds. Time since the last complete Object was handed to the outgoing
+transport, measured with a monotonic clock and rounded up to a precision of the
+relay's choosing. Omitted if there was none. Aggregated with <code>max</code>.<a href="#section-5.5-2.10.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+<p id="section-5.5-3">An Object is identified by its Full Track Name, Group ID, and Object ID, and is
+counted at most once in each member during the lifetime of the set. Incomplete
+Objects, status Objects, duplicates, and retransmissions are not counted. Objects
+served from the cache are counted like any other, and the set does not say where an
+Object came from. A relay that cannot attribute Objects to one subscription, for
+example because it serves several subscriptions with one delivery, omits these
+members.<a href="#section-5.5-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="path">
+<section id="section-5.6">
+        <h3 id="name-following-a-track-across-re">
+<a href="#section-5.6" class="section-number selfRef">5.6. </a><a href="#name-following-a-track-across-re" class="section-name selfRef">Following a Track Across Relays</a>
+        </h3>
+<p id="section-5.6-1">A collector that receives <code>relay-track</code> and <code>relay-link</code> sets from every relay can
+reconstruct the path of a track. From the relay that serves a subscriber, it takes
+the <code>relay-track</code> set for the track and, while <code>source</code> is <code>relay</code>, continues at
+the relay that the <code>relay-link</code> set identified by <code>sourceId</code> names as its <code>peer</code>.
+The path ends at the relay whose <code>source</code> is <code>publisher</code>.<a href="#section-5.6-1" class="pilcrow">¶</a></p>
+<p id="section-5.6-2">Two sums over the relays are useful for a track. The sum of <code>subscribers</code> is its
+audience at that time, since sessions between relays are left out. The sum of
+<code>bytesReceived</code> over relays with the <code>source</code> <code>publisher</code> is what its publishers
+sent, which can be compared with the sum of <code>subscriberBytesSent</code> to find how much
+of the delivery the relays took over.<a href="#section-5.6-2" class="pilcrow">¶</a></p>
+<p id="section-5.6-3">Trouble that begins at a publisher shows at every relay on its paths. Trouble that
+begins at a relay or a connection between relays shows at that relay and at those
+that it feeds.<a href="#section-5.6-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="aggregation">
+<section id="section-6">
+      <h2 id="name-aggregation">
+<a href="#section-6" class="section-number selfRef">6. </a><a href="#name-aggregation" class="section-name selfRef">Aggregation</a>
+      </h2>
+<div id="report-aggregation">
+<section id="section-6.1">
+        <h3 id="name-aggregating-metric-sets">
+<a href="#section-6.1" class="section-number selfRef">6.1. </a><a href="#name-aggregating-metric-sets" class="section-name selfRef">Aggregating Metric Sets</a>
+        </h3>
+<p id="section-6.1-1">A relay that is a collection point can combine metric sets of the same type from
+several reporters, for example all <code>playback</code> sets for one track, into a single
+metric set that it reports under its own reporter <code>id</code>. In an aggregated metric
+set:<a href="#section-6.1-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-6.1-2.1">
+            <p id="section-6.1-2.1.1">the <code>sources</code> member <span class="bcp14">MUST</span> give the number of metric sets combined;<a href="#section-6.1-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.1-2.2">
+            <p id="section-6.1-2.2.1">each counter is the sum of the corresponding counters;<a href="#section-6.1-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.1-2.3">
+            <p id="section-6.1-2.3.1">each counter map is the sum of the corresponding entries, over the union of
+their keys;<a href="#section-6.1-2.3.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.1-2.4">
+            <p id="section-6.1-2.4.1">each histogram is the merge of the corresponding histograms, which requires
+that they use the same bounds;<a href="#section-6.1-2.4.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.1-2.5">
+            <p id="section-6.1-2.5.1">each gauge is combined using the rule stated in its definition, and is
+omitted when that rule is <code>none</code> or when any combined set does not report it.
+A <code>mean</code> is weighted by the <code>sources</code> of each set, which is 1 for a metric set
+that is not itself aggregated; and<a href="#section-6.1-2.5.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.1-2.6">
+            <p id="section-6.1-2.6.1">an attribute is included only if it has the same value in every combined
+set.<a href="#section-6.1-2.6.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+<p id="section-6.1-3">An aggregated metric set can itself be aggregated. Its <code>sources</code> is then the sum
+of the <code>sources</code> of the sets combined, and apart from its <code>timestamp</code> the result
+is the same as that of combining the original sets at once.<a href="#section-6.1-3" class="pilcrow">¶</a></p>
+<p id="section-6.1-4">The <code>timestamp</code> of an aggregated metric set is the time at which the aggregation
+was performed. A relay <span class="bcp14">SHOULD NOT</span> combine metric sets whose <code>timestamp</code> values
+differ by more than the reporting interval in effect.<a href="#section-6.1-4" class="pilcrow">¶</a></p>
+<p id="section-6.1-5">A relay chooses which metric sets to combine, and <span class="bcp14">MUST NOT</span> combine sets from
+reporters whose reports it is not permitted to read. An aggregated metric set is a
+claim by the aggregating relay and <span class="bcp14">MUST NOT</span> be presented as the observation of any
+single reporter.<a href="#section-6.1-5" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="upstream">
+<section id="section-6.2">
+        <h3 id="name-aggregating-upstream">
+<a href="#section-6.2" class="section-number selfRef">6.2. </a><a href="#name-aggregating-upstream" class="section-name selfRef">Aggregating Upstream</a>
+        </h3>
+<p id="section-6.2-1">A relay operated by or on behalf of the requesting party can publish the metric
+sets that it aggregates on its own analytics track, toward the requesting party's
+collector or, by reverse path, toward the relay upstream, which can aggregate them
+again (F4 in <a href="#fig-flow" class="auto internal xref">Figure 1</a>). The volume of analytics leaving the edge then falls
+with the number of sets combined. Which sets a relay combines, and over which
+attributes, such as per track or per region, is its choice or its configuration.<a href="#section-6.2-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="fleet">
+<section id="section-6.3">
+        <h3 id="name-aggregating-across-relays">
+<a href="#section-6.3" class="section-number selfRef">6.3. </a><a href="#name-aggregating-across-relays" class="section-name selfRef">Aggregating Across Relays</a>
+        </h3>
+<p id="section-6.3-1">A collector that builds a view of several relays, such as an operator's fleet or
+the relays that serve one track, combines their metric sets by the rules of
+<a href="#report-aggregation" class="auto internal xref">Section 6.1</a>, with the following additions:<a href="#section-6.3-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-6.3-2.1">
+            <p id="section-6.3-2.1.1">Counters are converted to increases over an interval for each relay and each
+metric set <code>id</code> before they are summed, so that the restart of one relay is not
+mistaken for a drop in traffic.<a href="#section-6.3-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.3-2.2">
+            <p id="section-6.3-2.2.1">Gauges are summed only over relays whose scopes do not overlap. The
+<code>subscribers</code> of the <code>relay</code> and <code>relay-track</code> sets leave out the sessions of
+other relays, so that their sum counts each subscriber session once.<a href="#section-6.3-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.3-2.3">
+            <p id="section-6.3-2.3.1">The CPU utilization of several relays is the increase of their summed <code>cpuTime</code>
+divided by the length of the interval and by their summed <code>cpuCapacity</code>, not the
+mean of their individual utilizations.<a href="#section-6.3-2.3.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.3-2.4">
+            <p id="section-6.3-2.4.1">The view states how many relays it covers, and identifies relays whose reports
+are missing or older than the reporting interval, rather than presenting a
+partial view as complete.<a href="#section-6.3-2.4.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+</section>
+</div>
+<div id="session-track">
+<section id="section-7">
+      <h2 id="name-session-level-analytics-tra">
+<a href="#section-7" class="section-number selfRef">7. </a><a href="#name-session-level-analytics-tra" class="section-name selfRef">Session-Level Analytics Track</a>
+      </h2>
+<p id="section-7-1">The two endpoints of a MoQT session can exchange analytics about that session on a
+session-level track (<span>[<a href="#MOQT" class="cite xref">MOQT</a>]</span>). Such a track belongs to one session, is managed by
+the MoQT implementation rather than the application, is not forwarded by relays,
+and needs no announced namespace.<a href="#section-7-1" class="pilcrow">¶</a></p>
+<p id="section-7-2">This serves two purposes. A relay can give its peer measurements that the peer
+cannot make, which matters most for clients in web browsers, where an application
+sees little or nothing of the state of the QUIC connection. And a client can give
+its Metric Reports to the relay without publishing a namespace of its own.<a href="#section-7-2" class="pilcrow">¶</a></p>
+<div id="the-sessionanalytics-track">
+<section id="section-7.1">
+        <h3 id="name-the-session-analytics-track">
+<a href="#section-7.1" class="section-number selfRef">7.1. </a><a href="#name-the-session-analytics-track" class="section-name selfRef">The .session/analytics Track</a>
+        </h3>
+<p id="section-7.1-1">The track has a Track Namespace of one field, <code>.session</code>, and the Track Name
+<code>analytics</code>. Either endpoint of a session <span class="bcp14">MAY</span> serve it, and the two directions are
+independent.<a href="#section-7.1-1" class="pilcrow">¶</a></p>
+<p id="section-7.1-2">An endpoint requests its peer's track with SUBSCRIBE. An endpoint that does not
+serve the track rejects the request with DOES_NOT_EXIST, as <span>[<a href="#MOQT" class="cite xref">MOQT</a>]</span> requires for
+an unrecognized session-level track. The request therefore also tests for
+support, and an endpoint <span class="bcp14">MUST</span> continue the session when it is rejected.<a href="#section-7.1-2" class="pilcrow">¶</a></p>
+<p id="section-7.1-3">The track carries Metric Reports in the JSON encoding of <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>, mapped
+to Groups and Objects as <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span> defines for analytics tracks. The
+sender:<a href="#section-7.1-3" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-7.1-4.1">
+            <p id="section-7.1-4.1.1">sends reports only while the subscription is established and its forward state
+allows it;<a href="#section-7.1-4.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-7.1-4.2">
+            <p id="section-7.1-4.2.1"><span class="bcp14">SHOULD</span> use the lowest publisher priority, so that reports yield to media;<a href="#section-7.1-4.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-7.1-4.3">
+            <p id="section-7.1-4.3.1">chooses the reporting interval, which <span class="bcp14">SHOULD NOT</span> be shorter than one second; and<a href="#section-7.1-4.3.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-7.1-4.4">
+            <p id="section-7.1-4.4.1"><span class="bcp14">MAY</span> end the track at any time with PUBLISH_DONE.<a href="#section-7.1-4.4.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+<div id="relay-view">
+<section id="section-7.2">
+        <h3 id="name-the-relays-view-of-a-sessio">
+<a href="#section-7.2" class="section-number selfRef">7.2. </a><a href="#name-the-relays-view-of-a-sessio" class="section-name selfRef">The Relay's View of a Session</a>
+        </h3>
+<p id="section-7.2-1">A relay that serves the track reports only what concerns the session on which it is
+served:<a href="#section-7.2-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-7.2-2.1">
+            <p id="section-7.2-2.1.1">the <code>session</code> set, with the <code>sessionUid</code> of the session;<a href="#section-7.2-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-7.2-2.2">
+            <p id="section-7.2-2.2.1">the <code>transport</code> set, as measured by the relay;<a href="#section-7.2-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-7.2-2.3">
+            <p id="section-7.2-2.3.1"><code>outbound-track</code> and <code>inbound-track</code> sets for the tracks that the relay sends and
+receives on the session; and<a href="#section-7.2-2.3.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-7.2-2.4">
+            <p id="section-7.2-2.4.1"><code>subscription</code> sets for the subscriptions on the session, with the members of
+<a href="#subscription-members" class="auto internal xref">Section 5.5</a>.<a href="#section-7.2-2.4.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+<p id="section-7.2-3">The relay <span class="bcp14">MUST NOT</span> include a metric set that describes another session, a
+connection to another relay, a track over all of its sessions, or the relay as a
+whole. It <span class="bcp14">MAY</span> omit any member, for example the queue members of a subscription
+(<a href="#security" class="auto internal xref">Section 11</a>).<a href="#section-7.2-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="passing-on">
+<section id="section-7.3">
+        <h3 id="name-passing-on-the-relays-view">
+<a href="#section-7.3" class="section-number selfRef">7.3. </a><a href="#name-passing-on-the-relays-view" class="section-name selfRef">Passing On the Relay's View</a>
+        </h3>
+<p id="section-7.3-1">A client that sends its Metric Reports to a collector other than the relay <span class="bcp14">MAY</span>
+include the metric sets that it received from the relay, marked as observations of
+its peer as <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span> describes. The collector then has both views of the
+session in one report, although it has no connection to the relay. With the
+<code>sessionUid</code> in the relay's <code>session</code> set, it can also find the records that the
+relay's operator collected for the same session, if it is authorized to see them.<a href="#section-7.3-1" class="pilcrow">¶</a></p>
+<p id="section-7.3-2">Metric sets that a client passes on are claims of that client. A collector <span class="bcp14">SHOULD</span>
+use the relay's own records where it has them.<a href="#section-7.3-2" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="client-reports-on-the-track">
+<section id="section-7.4">
+        <h3 id="name-client-reports-on-the-track">
+<a href="#section-7.4" class="section-number selfRef">7.4. </a><a href="#name-client-reports-on-the-track" class="section-name selfRef">Client Reports on the Track</a>
+        </h3>
+<p id="section-7.4-1">A client <span class="bcp14">MAY</span> serve the track to deliver its own Metric Reports to the relay. This is
+a form of the reverse-path delivery of <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>, and its rules on which
+relays may read reports apply. A relay subscribes to the track only if it is
+permitted to read the client's reports.<a href="#section-7.4-1" class="pilcrow">¶</a></p>
+<p id="section-7.4-2">Because the reports arrive on the session that they describe, the relay can join
+them with its own measurements without an identifier. And because no namespace is
+announced, a relay that advertises namespaces to other relays does not advertise one
+for each client.<a href="#section-7.4-2" class="pilcrow">¶</a></p>
+<p id="section-7.4-3">An implementation that serves this track <span class="bcp14">MAY</span> let the application supply metric sets
+for the media and playback layers.<a href="#section-7.4-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="diagnostics">
+<section id="section-8">
+      <h2 id="name-client-visible-diagnostics">
+<a href="#section-8" class="section-number selfRef">8. </a><a href="#name-client-visible-diagnostics" class="section-name selfRef">Client-Visible Diagnostics</a>
+      </h2>
+<p id="section-8-1">A client whose request fails, or whose subscription stops making progress, needs
+enough information to decide whether to wait, retry, change what it requests, or
+report a problem. Its relay knows things that would help. The relay also serves
+other clients, may belong to an operator that does not disclose its topology,
+policy, or load, and cannot spend more on explanations than on delivery. This
+section describes what a client can learn, by which mechanism, and within which
+limits. Its use cases are those of <span>[<a href="#RELAY-DIAG" class="cite xref">RELAY-DIAG</a>]</span>.<a href="#section-8-1" class="pilcrow">¶</a></p>
+<div id="use-cases-and-mechanisms">
+<section id="section-8.1">
+        <h3 id="name-use-cases-and-mechanisms">
+<a href="#section-8.1" class="section-number selfRef">8.1. </a><a href="#name-use-cases-and-mechanisms" class="section-name selfRef">Use Cases and Mechanisms</a>
+        </h3>
+<span id="name-diagnostic-use-cases"></span><table class="center" id="table-5">
+          <caption>
+<a href="#table-5" class="selfRef">Table 5</a>:
+<a href="#name-diagnostic-use-cases" class="selfRef">Diagnostic Use Cases</a>
+          </caption>
+<thead>
+            <tr>
+              <th class="text-left" rowspan="1" colspan="1">Question of the client</th>
+              <th class="text-left" rowspan="1" colspan="1">Mechanism</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Was my request refused, and is it worth retrying?</td>
+              <td class="text-left" rowspan="1" colspan="1">The Error Code, Retry Interval, and Error Details of REQUEST_ERROR (<a href="#refused" class="auto internal xref">Section 8.1.1</a>)</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">My subscription is established but Objects stopped arriving. Where did progress stop?</td>
+              <td class="text-left" rowspan="1" colspan="1">The relay's view on the session-level track (<a href="#stalls" class="auto internal xref">Section 8.1.2</a>)</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">Does this relay offer diagnostics?</td>
+              <td class="text-left" rowspan="1" colspan="1">A SUBSCRIBE to the session-level track (<a href="#support" class="auto internal xref">Section 8.1.3</a>)</td>
+            </tr>
+            <tr>
+              <td class="text-left" rowspan="1" colspan="1">How can the operator find my session when I report a problem?</td>
+              <td class="text-left" rowspan="1" colspan="1">The session UID (<a href="#incidents" class="auto internal xref">Section 8.1.4</a>)</td>
+            </tr>
+          </tbody>
+        </table>
+<div id="refused">
+<section id="section-8.1.1">
+          <h4 id="name-refused-requests">
+<a href="#section-8.1.1" class="section-number selfRef">8.1.1. </a><a href="#name-refused-requests" class="section-name selfRef">Refused Requests</a>
+          </h4>
+<p id="section-8.1.1-1"><span>[<a href="#MOQT" class="cite xref">MOQT</a>]</span> already gives a client most of what it needs to act on a refused request.
+The Error Code of REQUEST_ERROR gives a category, such as UNAUTHORIZED,
+EXCESSIVE_LOAD, or DOES_NOT_EXIST, and the Retry Interval says whether and when the
+request can be retried. Neither says whether the relay that sent the error made the
+decision or passed on an error from upstream (<a href="#open-issues" class="auto internal xref">Appendix B</a>).<a href="#section-8.1.1-1" class="pilcrow">¶</a></p>
+<p id="section-8.1.1-2">A relay's <code>requests</code> sets record the errors of a session for its operator. They
+tell the client nothing that it did not receive itself, and a relay does not send
+them on the session-level track.<a href="#section-8.1.1-2" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="stalls">
+<section id="section-8.1.2">
+          <h4 id="name-stalled-subscriptions">
+<a href="#section-8.1.2" class="section-number selfRef">8.1.2. </a><a href="#name-stalled-subscriptions" class="section-name selfRef">Stalled Subscriptions</a>
+          </h4>
+<p id="section-8.1.2-1">A client subscribes to its relay's session-level track when it notices a stall, or
+keeps a subscription to it. Two successive <code>subscription</code> sets for the stalled
+subscription show where progress stopped at the relay:<a href="#section-8.1.2-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-8.1.2-2.1">
+              <p id="section-8.1.2-2.1.1">If <code>objectsObserved</code> does not increase, the relay has accepted nothing new for the
+subscription. The cause lies upstream of the relay or in its policy, and the set
+does not say which.<a href="#section-8.1.2-2.1.1" class="pilcrow">¶</a></p>
+</li>
+            <li class="normal" id="section-8.1.2-2.2">
+              <p id="section-8.1.2-2.2.1">If <code>objectsObserved</code> increases but <code>objectsForwarded</code> does not, the Objects are
+held or dropped at the relay. If <code>queuedObjects</code> rises, they wait for the
+transport, which can be blocked by congestion or flow control on the client's own
+session, as the relay's <code>transport</code> set shows, or by the relay's load. If
+<code>objectsDropped</code> rises, they expired or were discarded.<a href="#section-8.1.2-2.2.1" class="pilcrow">¶</a></p>
+</li>
+            <li class="normal" id="section-8.1.2-2.3">
+              <p id="section-8.1.2-2.3.1">If <code>objectsForwarded</code> increases while the client receives nothing, delivery stalls
+on the last hop or in the client.<a href="#section-8.1.2-2.3.1" class="pilcrow">¶</a></p>
+</li>
+          </ul>
+<p id="section-8.1.2-3"><code>lastForwardAge</code> gives part of this answer from a single report.<a href="#section-8.1.2-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="support">
+<section id="section-8.1.3">
+          <h4 id="name-learning-whether-diagnostic">
+<a href="#section-8.1.3" class="section-number selfRef">8.1.3. </a><a href="#name-learning-whether-diagnostic" class="section-name selfRef">Learning Whether Diagnostics Are Offered</a>
+          </h4>
+<p id="section-8.1.3-1">A client learns whether a relay serves the session-level track by subscribing to
+it; a relay that does not rejects the request with DOES_NOT_EXIST. The name of the
+track identifies the feature and nothing about the relay's implementation or
+deployment. A relay that serves the track still decides what to include in it.<a href="#section-8.1.3-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="incidents">
+<section id="section-8.1.4">
+          <h4 id="name-operator-assisted-incidents">
+<a href="#section-8.1.4" class="section-number selfRef">8.1.4. </a><a href="#name-operator-assisted-incidents" class="section-name selfRef">Operator-Assisted Incidents</a>
+          </h4>
+<p id="section-8.1.4-1">A client that reports a problem, for example to the service it uses, includes the
+session UID of the affected session. The operator of the relay finds its records
+of that session by the same value (<a href="#joining" class="auto internal xref">Section 9</a>), and can combine them with the
+client's own Metric Reports where it receives them. The session UID is new for
+each session, so it does not link a client's sessions to one another.<a href="#section-8.1.4-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="requirements">
+<section id="section-8.2">
+        <h3 id="name-requirements">
+<a href="#section-8.2" class="section-number selfRef">8.2. </a><a href="#name-requirements" class="section-name selfRef">Requirements</a>
+        </h3>
+<p id="section-8.2-1">Any mechanism by which a relay discloses diagnostics to a client, including the
+track of <a href="#session-track" class="auto internal xref">Section 7</a>, meets the following requirements:<a href="#section-8.2-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-8.2-2.1">
+            <p id="section-8.2-2.1.1">Scope: a relay discloses only measurements of the client's own session and
+requests.<a href="#section-8.2-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-8.2-2.2">
+            <p id="section-8.2-2.2.1">Discretion: a relay can omit any member, round values, decline to serve
+diagnostics, or stop at any time, without affecting the delivery of media.<a href="#section-8.2-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-8.2-2.3">
+            <p id="section-8.2-2.3.1">No added work: a relay <span class="bcp14">MUST NOT</span> subscribe upstream, fetch, or fill its cache in
+order to produce a diagnostic.<a href="#section-8.2-2.3.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-8.2-2.4">
+            <p id="section-8.2-2.4.1">Bounded cost: a relay limits the rate and the size of what it discloses.<a href="#section-8.2-2.4.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-8.2-2.5">
+            <p id="section-8.2-2.5.1">Absence is not zero: a value that a relay cannot measure or does not disclose is
+omitted, and the relay need not say why.<a href="#section-8.2-2.5.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-8.2-2.6">
+            <p id="section-8.2-2.6.1">Advice only: a client treats diagnostics as the view of one relay at one time. It
+continues to apply its own timeouts and retry limits, does not conclude from
+them that an upstream party is at fault, and does not conclude from their absence
+that delivery is healthy.<a href="#section-8.2-2.6.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+<div id="what-remains-open">
+<section id="section-8.3">
+        <h3 id="name-what-remains-open">
+<a href="#section-8.3" class="section-number selfRef">8.3. </a><a href="#name-what-remains-open" class="section-name selfRef">What Remains Open</a>
+        </h3>
+<p id="section-8.3-1">This document does not let a relay explain a policy decision beyond the Error Code,
+and it defines no control message by which a client asks about one request. The
+session-level track covers stalls without new messages. Whether an explicit
+request is also needed, and whether REQUEST_ERROR should say where an error arose,
+are open issues (<a href="#open-issues" class="auto internal xref">Appendix B</a>).<a href="#section-8.3-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="joining">
+<section id="section-9">
+      <h2 id="name-joining-the-reports-of-a-de">
+<a href="#section-9" class="section-number selfRef">9. </a><a href="#name-joining-the-reports-of-a-de" class="section-name selfRef">Joining the Reports of a Delivery</a>
+      </h2>
+<p id="section-9-1">A collector joins the metric sets that describe one session, and follows a track
+from session to session along its path.<a href="#section-9-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-9-2">
+        <dt id="section-9-2.1">Session UID:</dt>
+        <dd style="margin-left: 1.5em" id="section-9-2.2">
+          <p id="section-9-2.2.1">Both endpoints of a session report the same <code>sessionUid</code> in their <code>session</code>
+sets (<span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>). For a session between two relays, the downstream relay
+is the client of the session and reports the value that the upstream relay
+assigned.<a href="#section-9-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-9-2.3">Implicit binding:</dt>
+        <dd style="margin-left: 1.5em" id="section-9-2.4">
+          <p id="section-9-2.4.1">Reports delivered by reverse path, or on the session-level track, arrive on the
+session that they describe, and the receiving relay joins them with its own sets
+for that session without an identifier.<a href="#section-9-2.4.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-9-2.5">Inference:</dt>
+        <dd style="margin-left: 1.5em" id="section-9-2.6">
+          <p id="section-9-2.6.1">Without either, a collector can only infer which sets belong together, as
+<span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span> describes, and records that the join is inferred.<a href="#section-9-2.6.1" class="pilcrow">¶</a></p>
+</dd>
+      <dd class="break"></dd>
+</dl>
+<p id="section-9-3">To follow the delivery of a track to one subscriber back to its publisher, a
+collector:<a href="#section-9-3" class="pilcrow">¶</a></p>
+<ol start="1" type="1" class="normal type-1" id="section-9-4">
+<li id="section-9-4.1">
+          <p id="section-9-4.1.1">finds the serving relay's <code>session</code> set with the <code>sessionUid</code> of the
+subscriber's <code>session</code> set;<a href="#section-9-4.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-9-4.2">
+          <p id="section-9-4.2.1">takes the serving relay's <code>relay-track</code> set for the track. If its <code>source</code> is
+<code>publisher</code>, its <code>sourceId</code> names the <code>session</code> set of the publisher's session,
+whose <code>sessionUid</code> the publisher also reports, and the path ends;<a href="#section-9-4.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-9-4.3">
+          <p id="section-9-4.3.1">otherwise, takes the <code>relay-link</code> set that <code>sourceId</code> names, and its <code>sessionId</code>.
+The <code>sessionUid</code> of that <code>session</code> set is also reported by the upstream relay,
+for the same session; and<a href="#section-9-4.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-9-4.4">
+          <p id="section-9-4.4.1">continues at step 2 with the upstream relay.<a href="#section-9-4.4.1" class="pilcrow">¶</a></p>
+</li>
+      </ol>
+<p id="section-9-5">Joining by time also requires that reporters' clocks are synchronized. A collector
+allows for clock differences between reporters, and compares increases over
+overlapping intervals (<a href="#relations" class="auto internal xref">Section 4.1</a>).<a href="#section-9-5" class="pilcrow">¶</a></p>
+<p id="section-9-6">The join happens at a collector, under the authorization of the operator or the
+requesting party. A client sees only its own measurements and its relay's view of
+its session.<a href="#section-9-6" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="export">
+<section id="section-10">
+      <h2 id="name-export-to-monitoring-system">
+<a href="#section-10" class="section-number selfRef">10. </a><a href="#name-export-to-monitoring-system" class="section-name selfRef">Export to Monitoring Systems</a>
+      </h2>
+<p id="section-10-1">A relay can export its metric sets to a monitoring system, such as one using
+OpenMetrics <span>[<a href="#OPENMETRICS" class="cite xref">OPENMETRICS</a>]</span> or OpenTelemetry <span>[<a href="#OTEL" class="cite xref">OTEL</a>]</span>, instead of or in addition to
+publishing them on an analytics track. It then uses the naming rule of
+<span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>, so that, for example, <code>queuedBytes</code> of the <code>relay</code> set is
+exported as <code>moq_relay_queued_bytes</code>, and <code>objectsDropped</code> of the <code>relay-track</code> set
+as <code>moq_relay_track_objects_dropped_total</code>. The <code>name</code> and <code>region</code> of the <code>relay</code>
+set are exported as attributes of the relay rather than as metrics.<a href="#section-10-1" class="pilcrow">¶</a></p>
+<p id="section-10-2">The per-session sets of a relay with many sessions are not suitable as time series,
+for the reasons that <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span> gives for high-cardinality identifiers. A
+relay exports aggregates of them as metrics, and the sets of individual sessions as
+records, for example as log records, where a collector needs them.<a href="#section-10-2" class="pilcrow">¶</a></p>
+<p id="section-10-3">An implementation <span class="bcp14">MAY</span> use the session UID as the identifier of the session in its
+qlog <span>[<a href="#MOQ-QLOG" class="cite xref">MOQ-QLOG</a>]</span>, so that metric sets and event traces of one session can be
+joined.<a href="#section-10-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="security">
+<section id="section-11">
+      <h2 id="name-security-considerations">
+<a href="#section-11" class="section-number selfRef">11. </a><a href="#name-security-considerations" class="section-name selfRef">Security Considerations</a>
+      </h2>
+<p id="section-11-1">The session-level track is a channel of information from a relay to a client. The
+relay's view discloses measurements of the client's own session, most of which a
+client with its own QUIC implementation can make already. The state of the relay's
+queues for the client's subscriptions is new to the client, and can hint at the
+load of the relay or at the activity of other clients, particularly when a client
+samples it repeatedly or combines it with timing. A relay can omit the queue
+members, round values, lengthen the reporting interval, or decline to serve the
+track.<a href="#section-11-1" class="pilcrow">¶</a></p>
+<p id="section-11-2">A relay <span class="bcp14">MUST NOT</span> do work upstream to produce a diagnostic (<a href="#diagnostics" class="auto internal xref">Section 8</a>), which
+prevents a client from using diagnostics to make a relay subscribe, fetch, or fill
+its cache.<a href="#section-11-2" class="pilcrow">¶</a></p>
+<p id="section-11-3">Metric Reports are claims of their reporter, even when they arrive over an
+authenticated session (<span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>). Reports that a client sends on the
+session-level track, and the relay's view that it passes on, are claims of that
+client. Aggregated metric sets are claims of the aggregating relay.<a href="#section-11-3" class="pilcrow">¶</a></p>
+<p id="section-11-4">A relay's own metric sets reveal its topology, through <code>relay-link</code> sets and the
+<code>sourceId</code> of <code>relay-track</code> sets, and its load. Analytics tracks that carry them
+are subject to the same authorization as other tracks. When they cross relays that
+are not operated by the operator, they can be protected end to end with
+<span>[<a href="#SECURE-OBJECTS" class="cite xref">SECURE-OBJECTS</a>]</span>.<a href="#section-11-4" class="pilcrow">¶</a></p>
+<p id="section-11-5">Anyone who knows the session UID of a session can send reports that claim it.
+Endpoints and collectors keep it out of public data, such as status pages, and out
+of logs that others can read.<a href="#section-11-5" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="privacy-considerations">
+<section id="section-12">
+      <h2 id="name-privacy-considerations">
+<a href="#section-12" class="section-number selfRef">12. </a><a href="#name-privacy-considerations" class="section-name selfRef">Privacy Considerations</a>
+      </h2>
+<p id="section-12-1">A relay's per-session metric sets describe the viewing of individual clients. They
+go only to the relay's operator (F3) and, under the conditions of
+<a href="#report-aggregation" class="auto internal xref">Section 6.1</a>, to the requesting party (F4). The relay's view of a session
+goes only to the client of that session.<a href="#section-12-1" class="pilcrow">¶</a></p>
+<p id="section-12-2">Aggregation reduces the per-client data that leaves a relay, but an aggregate over
+few sources, or a series of aggregates, can still reveal the activity of one client.
+A relay or collector <span class="bcp14">SHOULD NOT</span> disclose an aggregate over so few sources that it
+describes an identifiable client.<a href="#section-12-2" class="pilcrow">¶</a></p>
+<p id="section-12-3">Track namespaces and names in <code>relay-track</code> sets can reveal what is watched, and a
+relay <span class="bcp14">MAY</span> omit them as <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span> describes. No metric set in this document
+carries a network address of a client.<a href="#section-12-3" class="pilcrow">¶</a></p>
+<p id="section-12-4">The session UID links the records of a session held by different parties. It
+links nothing across sessions, and access to the joined records is subject to the
+same controls and retention as the records themselves.<a href="#section-12-4" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="iana-considerations">
+<section id="section-13">
+      <h2 id="name-iana-considerations">
+<a href="#section-13" class="section-number selfRef">13. </a><a href="#name-iana-considerations" class="section-name selfRef">IANA Considerations</a>
+      </h2>
+<p id="section-13-1">This document requests that IANA register the following entry in the "Session-Level
+Track Names" registry established by <span>[<a href="#MOQT" class="cite xref">MOQT</a>]</span>:<a href="#section-13-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-13-2">
+        <dt id="section-13-2.1">Track Namespace:</dt>
+        <dd style="margin-left: 1.5em" id="section-13-2.2">
+          <p id="section-13-2.2.1">(empty)<a href="#section-13-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-13-2.3">Track Name:</dt>
+        <dd style="margin-left: 1.5em" id="section-13-2.4">
+          <p id="section-13-2.4.1"><code>analytics</code><a href="#section-13-2.4.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-13-2.5">Description:</dt>
+        <dd style="margin-left: 1.5em" id="section-13-2.6">
+          <p id="section-13-2.6.1">Metric Reports about the session, from either endpoint<a href="#section-13-2.6.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-13-2.7">Change Controller:</dt>
+        <dd style="margin-left: 1.5em" id="section-13-2.8">
+          <p id="section-13-2.8.1">IETF<a href="#section-13-2.8.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+<dt id="section-13-2.9">Specification:</dt>
+        <dd style="margin-left: 1.5em" id="section-13-2.10">
+          <p id="section-13-2.10.1"><a href="#session-track" class="auto internal xref">Section 7</a> of this document<a href="#section-13-2.10.1" class="pilcrow">¶</a></p>
+</dd>
+      <dd class="break"></dd>
+</dl>
+<p id="section-13-3"><span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span> anticipates a registry of metric set types and members. Once it
+exists, this document will request the registration of the <code>relay</code>, <code>relay-track</code>,
+and <code>relay-link</code> metric set types, their members, and the additional members of
+<code>subscription</code>.<a href="#section-13-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="use-of-generative-ai">
+<section id="section-14">
+      <h2 id="name-use-of-generative-ai">
+<a href="#name-use-of-generative-ai" class="section-name selfRef">Use of Generative AI</a>
+      </h2>
+<p id="section-14-1">Generative AI tools were used to assist with drafting and editing text for this
+document. All AI-generated content was reviewed and approved by the author.<a href="#section-14-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="sec-combined-references">
+<section id="section-15">
+      <h2 id="name-references">
+<a href="#name-references" class="section-name selfRef">References</a>
+      </h2>
+<div id="sec-normative-references">
+<section id="section-15.1">
+        <h3 id="name-normative-references">
+<a href="#name-normative-references" class="section-name selfRef">Normative References</a>
+        </h3>
+<dl class="references">
+<dt id="CDDL">[CDDL]</dt>
+        <dd>
+<span class="refAuthor">Birkholz, H.</span>, <span class="refAuthor">Vigano, C.</span>, and <span class="refAuthor">C. Bormann</span>, <span class="refTitle">"Concise Data Definition Language (CDDL): A Notational Convention to Express Concise Binary Object Representation (CBOR) and JSON Data Structures"</span>, <span class="seriesInfo">RFC 8610</span>, <span class="seriesInfo">DOI 10.17487/RFC8610</span>, <time datetime="2019-06" class="refDate">June 2019</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8610">https://www.rfc-editor.org/rfc/rfc8610</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="MOQ-ANALYTICS">[MOQ-ANALYTICS]</dt>
+        <dd>
+<span class="refAuthor">Marzot, G.</span> and <span class="refAuthor">A. Bisht</span>, <span class="refTitle">"Metrics and Analytics Delivery for Media over QUIC Transport"</span>, <span>&lt;<a href="https://github.com/gmarzot/draft-marzot-moq-client-analytics">https://github.com/gmarzot/draft-marzot-moq-client-analytics</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="MOQT">[MOQT]</dt>
+        <dd>
+<span class="refAuthor">Nandakumar, S.</span>, <span class="refAuthor">Vasiliev, V.</span>, <span class="refAuthor">Swett, I.</span>, and <span class="refAuthor">A. Frindell</span>, <span class="refTitle">"Media over QUIC Transport"</span>, <span class="refContent">Work in Progress</span>, <span class="seriesInfo">Internet-Draft, draft-ietf-moq-transport-23</span>, <time datetime="2026-11-02" class="refDate">2 November 2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/html/draft-ietf-moq-transport-23">https://datatracker.ietf.org/doc/html/draft-ietf-moq-transport-23</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC2119">[RFC2119]</dt>
+        <dd>
+<span class="refAuthor">Bradner, S.</span>, <span class="refTitle">"Key words for use in RFCs to Indicate Requirement Levels"</span>, <span class="seriesInfo">BCP 14</span>, <span class="seriesInfo">RFC 2119</span>, <span class="seriesInfo">DOI 10.17487/RFC2119</span>, <time datetime="1997-03" class="refDate">March 1997</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc2119">https://www.rfc-editor.org/rfc/rfc2119</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC8174">[RFC8174]</dt>
+      <dd>
+<span class="refAuthor">Leiba, B.</span>, <span class="refTitle">"Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words"</span>, <span class="seriesInfo">BCP 14</span>, <span class="seriesInfo">RFC 8174</span>, <span class="seriesInfo">DOI 10.17487/RFC8174</span>, <time datetime="2017-05" class="refDate">May 2017</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8174">https://www.rfc-editor.org/rfc/rfc8174</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+</dl>
+</section>
+</div>
+<div id="sec-informative-references">
+<section id="section-15.2">
+        <h3 id="name-informative-references">
+<a href="#name-informative-references" class="section-name selfRef">Informative References</a>
+        </h3>
+<dl class="references">
+<dt id="ISSUE1692">[ISSUE1692]</dt>
+        <dd>
+<span class="refAuthor">MOQ Working Group</span>, <span class="refTitle">"Way for client to get diagnostic data from relay"</span>, <span>&lt;<a href="https://github.com/moq-wg/moq-transport/issues/1692">https://github.com/moq-wg/moq-transport/issues/1692</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="LOC">[LOC]</dt>
+        <dd>
+<span class="refAuthor">Zanaty, M.</span>, <span class="refAuthor">Nandakumar, S.</span>, and <span class="refAuthor">P. Thatcher</span>, <span class="refTitle">"Low Overhead Media Container"</span>, <span class="refContent">Work in Progress</span>, <span class="seriesInfo">Internet-Draft, draft-ietf-moq-loc-05</span>, <time datetime="2026-11-02" class="refDate">2 November 2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/html/draft-ietf-moq-loc-05">https://datatracker.ietf.org/doc/html/draft-ietf-moq-loc-05</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="MOQ-QLOG">[MOQ-QLOG]</dt>
+        <dd>
+<span class="refAuthor">Pardue, L.</span>, <span class="refAuthor">Engelbart, M.</span>, and <span class="refAuthor">A. Sharma</span>, <span class="refTitle">"MoQ qlog event definitions"</span>, <span class="refContent">Work in Progress</span>, <span class="seriesInfo">Internet-Draft, draft-pardue-moq-qlog-moq-events-08</span>, <time datetime="2026-09-17" class="refDate">17 September 2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/html/draft-pardue-moq-qlog-moq-events-08">https://datatracker.ietf.org/doc/html/draft-pardue-moq-qlog-moq-events-08</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="OPENMETRICS">[OPENMETRICS]</dt>
+        <dd>
+<span class="refAuthor">Prometheus Authors</span>, <span class="refTitle">"OpenMetrics"</span>, <span>&lt;<a href="https://github.com/prometheus/OpenMetrics/blob/main/specification/OpenMetrics.md">https://github.com/prometheus/OpenMetrics/blob/main/specification/OpenMetrics.md</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="OTEL">[OTEL]</dt>
+        <dd>
+<span class="refAuthor">OpenTelemetry Authors</span>, <span class="refTitle">"OpenTelemetry Metrics Data Model"</span>, <span>&lt;<a href="https://opentelemetry.io/docs/specs/otel/metrics/data-model/">https://opentelemetry.io/docs/specs/otel/metrics/data-model/</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RELAY-DIAG">[RELAY-DIAG]</dt>
+        <dd>
+<span class="refAuthor">Bisht, A.</span>, <span class="refTitle">"Client-Visible Relay Diagnostics for Media over QUIC Transport (MOQT)"</span>, <span class="refContent">Work in Progress</span>, <span class="seriesInfo">Internet-Draft, draft-altanai-moq-relay-diagnostics-00</span>, <time datetime="2026-11-20" class="refDate">20 November 2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/html/draft-altanai-moq-relay-diagnostics-00">https://datatracker.ietf.org/doc/html/draft-altanai-moq-relay-diagnostics-00</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="SECURE-OBJECTS">[SECURE-OBJECTS]</dt>
+      <dd>
+<span class="refAuthor">Jennings, C. F.</span>, <span class="refAuthor">Nandakumar, S.</span>, and <span class="refAuthor">R. Barnes</span>, <span class="refTitle">"End-to-End Secure Objects for Media over QUIC Transport"</span>, <span class="refContent">Work in Progress</span>, <span class="seriesInfo">Internet-Draft, draft-ietf-moq-secure-objects-01</span>, <time datetime="2026-07-06" class="refDate">6 July 2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/html/draft-ietf-moq-secure-objects-01">https://datatracker.ietf.org/doc/html/draft-ietf-moq-secure-objects-01</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+</dl>
+</section>
+</div>
+</section>
+</div>
+<div id="cddl">
+<section id="appendix-A">
+      <h2 id="name-cddl">
+<a href="#appendix-A" class="section-number selfRef">Appendix A. </a><a href="#name-cddl" class="section-name selfRef">CDDL</a>
+      </h2>
+<p id="appendix-A-1">The following CDDL <span>[<a href="#CDDL" class="cite xref">CDDL</a>]</span> adds the metric sets of this document to the
+<code>$metric-set</code> socket of <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>, whose rules it uses.<a href="#appendix-A-1" class="pilcrow">¶</a></p>
+<span id="name-relay-metric-sets-cddl"></span><figure id="figure-2">
+        <div class="breakable lang-cddl sourcecode" id="appendix-A-2.1">
+<pre>
+$metric-set /= relay-set / relay-track-set / relay-link-set
+
+relay-set = {
+  set-common&lt;"relay"&gt;,
+  ? name: tstr,
+  ? region: tstr,
+  ? software: tstr,
+  ? startTime: timestamp,
+  ? sessions: uint,
+  ? subscriptions: uint,
+  ? subscribers: uint,
+  ? publishers: uint,
+  ? tracks: uint,
+  ? fetches: uint,
+  ? bytesReceived: counter,
+  ? bytesSent: counter,
+  ? queuedBytes: uint,
+  ? objectsDropped: counter,
+  ? bytesDropped: counter,
+  ? deliveryTimeoutResets: counter,
+  ? cacheHits: counter,
+  ? cacheMisses: counter,
+  ? cacheBytes: uint,
+  ? processingTime: histogram,
+  ? heldTime: histogram,
+  ? availabilityTime: histogram,
+  ? cpuTime: seconds,
+  ? cpuCapacity: number,
+  ? residentMemory: uint,
+  ? duress: number,
+  * ext-key =&gt; any,
+}
+
+relay-track-set = {
+  set-common&lt;"relay-track"&gt;,
+  track-ref,
+  ? source: "publisher" / "relay",
+  ? sourceId: tstr,
+  ? subscribers: uint,
+  ? relays: uint,
+  ? objectsReceived: counter,
+  ? bytesReceived: counter,
+  ? objectsSent: counter,
+  ? bytesSent: counter,
+  ? subscriberBytesSent: counter,
+  ? objectsDropped: counter,
+  ? bytesDropped: counter,
+  ? largestLocation: location,
+  * ext-key =&gt; any,
+}
+
+relay-link-set = {
+  set-common&lt;"relay-link"&gt;,
+  ? peer: tstr,
+  ? sessionId: tstr,
+  ? state: "connecting" / "connected" / "down",
+  ? smoothedRtt: seconds,
+  ? bytesSent: counter,
+  ? bytesReceived: counter,
+  * ext-key =&gt; any,
+}
+
+$$subscription-members //= (
+  ? objectsObserved: counter,
+  ? objectsForwarded: counter,
+  ? bytesForwarded: counter,
+  ? objectsDropped: counter,
+  ? bytesDropped: counter,
+  ? queuedObjects: uint,
+  ? queuedBytes: uint,
+  ? lastForwardAge: seconds,
+)
+</pre>
+</div>
+<figcaption><a href="#figure-2" class="selfRef">Figure 2</a>:
+<a href="#name-relay-metric-sets-cddl" class="selfRef">Relay Metric Sets CDDL</a>
+        </figcaption></figure>
+</section>
+</div>
+<div id="open-issues">
+<section id="appendix-B">
+      <h2 id="name-open-issues">
+<a href="#appendix-B" class="section-number selfRef">Appendix B. </a><a href="#name-open-issues" class="section-name selfRef">Open Issues</a>
+      </h2>
+<p id="appendix-B-1">This section is to be removed before publishing as an RFC.<a href="#appendix-B-1" class="pilcrow">¶</a></p>
+<ol start="1" type="1" class="normal type-1" id="appendix-B-2">
+<li id="appendix-B-2.1">
+          <p id="appendix-B-2.1.1">Should an Error Detail of REQUEST_ERROR say whether the relay that sent the
+error decided it or passed it on from upstream?<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="appendix-B-2.2">
+          <p id="appendix-B-2.2.1">Is a control message by which a client asks for a diagnostic about one request
+needed, in addition to the session-level track?<a href="#appendix-B-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="appendix-B-2.3">
+          <p id="appendix-B-2.3.1">Should <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span> state that <code>objectsReceived</code> excludes duplicates, so
+that it compares directly with <code>objectsForwarded</code>?<a href="#appendix-B-2.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="appendix-B-2.4">
+          <p id="appendix-B-2.4.1">Should a client be able to ask for part of the relay's view, such as only its
+<code>subscription</code> sets, to bound the size of reports when it has many
+subscriptions?<a href="#appendix-B-2.4.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="appendix-B-2.5">
+          <p id="appendix-B-2.5.1">Which members of the <code>relay</code> set should every relay report?<a href="#appendix-B-2.5.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="appendix-B-2.6">
+          <p id="appendix-B-2.6.1">Should a relay report <code>relay-track</code> sets per namespace by default, to bound
+their number when it carries many tracks?<a href="#appendix-B-2.6.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="appendix-B-2.7">
+          <p id="appendix-B-2.7.1">How should a relay count the members of <a href="#subscription-members" class="auto internal xref">Section 5.5</a> when it serves
+several subscriptions with one delivery?<a href="#appendix-B-2.7.1" class="pilcrow">¶</a></p>
+</li>
+      </ol>
+</section>
+</div>
+<div id="acknowledgments">
+<section id="appendix-C">
+      <h2 id="name-acknowledgments">
+<a href="#name-acknowledgments" class="section-name selfRef">Acknowledgments</a>
+      </h2>
+<p id="appendix-C-1">The use cases for client-visible relay diagnostics, and the per-request counters
+from which the members in <a href="#subscription-members" class="auto internal xref">Section 5.5</a> are derived, were first
+described by Altanai Bisht in <span>[<a href="#RELAY-DIAG" class="cite xref">RELAY-DIAG</a>]</span>. Thanks also to the participants in
+the MOQ working group who discussed <span>[<a href="#ISSUE1692" class="cite xref">ISSUE1692</a>]</span>.<a href="#appendix-C-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="authors-addresses">
+<section id="appendix-D">
+      <h2 id="name-authors-address">
+<a href="#name-authors-address" class="section-name selfRef">Author's Address</a>
+      </h2>
+<address class="vcard">
+        <div dir="auto" class="left"><span class="fn nameRole">Giovanni Marzot</span></div>
+<div dir="auto" class="left"><span class="org">Oracle</span></div>
+<div class="email">
+<span>Email:</span>
+<a href="mailto:giovanni.marzot@oracle.com" class="email">giovanni.marzot@oracle.com</a>
+</div>
+</address>
+</section>
+</div>
+<script>const toc = document.getElementById("toc");
+toc.querySelector("h2").addEventListener("click", e => {
+  toc.classList.toggle("active");
+});
+toc.querySelector("nav").addEventListener("click", e => {
+  toc.classList.remove("active");
+});
+</script>
+</body>
+</html>
