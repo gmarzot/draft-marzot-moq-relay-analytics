@@ -708,8 +708,7 @@ relays, and needs no announced namespace.
 A relay can thus give its client measurements that the client cannot make, which
 matters most for clients in web browsers, where an application sees little or
 nothing of the state of the QUIC connection. The same measurements let a client
-learn where the delivery of one of its subscriptions stopped ({{reading-view}}),
-which addresses part of the problem described in {{ISSUE1692}} and {{BISHT}}.
+learn where the delivery of one of its subscriptions stopped ({{reading-view}}).
 
 ## The .session/analytics Track
 
