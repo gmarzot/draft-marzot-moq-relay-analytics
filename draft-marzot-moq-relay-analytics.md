@@ -69,34 +69,29 @@ informative:
 
 --- abstract
 
-Relays in a Media over QUIC Transport (MoQT) deployment observe what neither the
-publisher nor the subscriber of a track can: each session they serve, what they
-queue, drop, or cache, where each track comes from, and how loaded they are.
-
-This document defines metric sets with which a relay reports these observations
-in the Metric Reports of the MoQT analytics data model. The reports can be
-produced by the relay itself or by an agent beside it that translates the
-relay's own records. The document describes how a collector joins a relay's
-reports with those of publishers and subscribers, using the session UID that
-the relay assigns, and how it aggregates them across reporters and relays. It
-also defines a session-level track on which a relay gives the client of a
-session the relay's view of that session.
+This document defines metric sets with which a relay in a Media over QUIC Transport
+(MoQT) deployment reports its sessions, the tracks it carries, its queues, drops,
+and cache, its links to other relays, and its load, in the Metric Reports of the
+MoQT analytics data model. It aligns the points at which publishers, relays, and
+subscribers count the Objects of a track. It describes how a collector joins their
+reports, using the session UID that the server of a session assigns, and aggregates
+them across reporters and relays. It also defines a session-level track on which a
+relay gives the client of a session the relay's view of that session.
 
 --- middle
 
 # Introduction
 
 A MoQT {{MOQT}} subscriber terminates only the last hop of a path that can cross
-several relays. When delivery degrades, what the subscriber can measure locally
-rarely tells it why. The cause can lie at the publisher, at any relay, on a link
-between relays, or on the last hop, and the subscriber cannot see past its own
-session. The relay that serves it knows more, and so does each relay upstream.
+several relays, and its measurements cover only that hop. Each relay on the path can
+measure the sessions that it terminates, the Objects that it receives, queues,
+drops, and serves from its cache, and its own load.
 
 {{MOQ-ANALYTICS}} defines a data model for MoQT measurements: metric sets that any
 endpoint can report, a Metric Report that carries them, the delivery of reports as
 Objects on analytics tracks, and a session UID that lets the reports of the two
-endpoints of a session be joined. This document completes that model for relays.
-It defines:
+endpoints of a session be joined. This document extends that model to relays. It
+defines:
 
 * the flows of analytics among publishers, relays, subscribers, and collectors
   ({{flow}});
@@ -110,10 +105,6 @@ It defines:
   them ({{aggregation}}); and
 * a session-level track on which a relay gives the client of a session its view
   of that session ({{session-track}}).
-
-The metric sets are chosen so that a relay can report them from state that relays
-commonly keep, and so that an agent can derive most of them from a relay's
-existing status, metrics, and logs, without changing the relay.
 
 ## Division of Work
 
@@ -214,14 +205,16 @@ Aggregate:
  +----------------------------------------------------------+
  |                        Collectors                        |
  +---^----------------^----------------^---------------^----+
-     |                |                |               :
-     | F1             | F3             | F3            : F1
-     |                |                |               :
+     :                |                |               :
+     : F1             | F3             | F3            : F1
+     :                |                |               :
  +---+-------+   +----+----+      +----+----+   +------+-----+
  | Publisher |==>| Relay A |=====>| Relay B |==>| Subscriber |
- +-----------+   +---------+      +------+--+   +------+-----+
-                                         |             |
-                                         +<- F1, F2 -->+
+ +-----+-----+   +----^----+      +--^---+--+   +--^------+--+
+       |              |              |   |         |      |
+       +----- F1 -----+              |   +--- F2 --+      |
+                                     |                    |
+                                     +-------- F1 --------+
 
  ===>  media     --->  analytics     ...>  analytics, if not
                                            by reverse path
@@ -241,8 +234,8 @@ Each flow has its own audience:
   reverse path forwards, aggregates, or redirects them as {{MOQ-ANALYTICS}}
   describes, and reads them only if it is operated by or on behalf of the
   requesting party.
-* F2 is the only flow from a relay to an ordinary client, and carries only
-  measurements of that client's own session.
+* F2 reports are read by the client of the session, and carry only measurements of
+  that session.
 * F3 reports are read by the operator. They need not travel over MoQT: an operator
   can export the same metric sets to a monitoring system ({{export}}).
 
@@ -252,8 +245,8 @@ runs its relays on behalf of the requesting party.
 
 ## Who Observes What {#observers}
 
-Each quantity in a delivery is measured best by one party, usually the one that
-acts on it. A collector uses the measurement of that party when it has it.
+The following table gives the party that measures each quantity directly. A
+collector that has the measurement of that party uses it in preference to others.
 
 | Quantity | Measured by | Metric sets |
 |---|---|---|
@@ -272,9 +265,8 @@ acts on it. A collector uses the measurement of that party when it has it.
 Loss and congestion are known to the sender of the affected packets. The
 `transport` set that a relay reports for a subscriber's session describes the
 media sent to the subscriber, whereas the subscriber's own `transport` set
-describes what the subscriber sends ({{MOQ-ANALYTICS}}). This matters most for
-subscribers in web browsers, which can measure little of their transport, and is
-one reason for a relay to give its view to the client (F2).
+describes what the subscriber sends ({{MOQ-ANALYTICS}}). The relay can give its
+`transport` set to the client ({{relay-view}}).
 
 
 # Counting Points {#counting}
@@ -313,8 +305,8 @@ increase in the sender's count of Objects sent or forwarded is at least the
 increase in the receiver's count of Objects received. The difference consists of
 Objects in flight, Objects lost in transport (for example, datagrams), and Objects
 on streams that the sender reset after handing them to the transport. A difference
-that persists and grows locates trouble on that hop. A brief difference reflects
-Objects in flight and means nothing.
+that persists and grows indicates that Objects are lost or reset on that hop. A
+brief difference can consist of Objects in flight alone.
 
 Counts are comparable only when they are made alike:
 
@@ -342,6 +334,7 @@ over an interval. It indicates where a problem is likely to be, not its cause.
 | `objectsReceived` increases at one relay but not at the next relay downstream | The first of the two relays, or the connection between them (`relay-link`) |
 | `queuedObjects` rises and `objectsForwarded` does not increase, or `stallCount` increases | Sending toward the subscriber: the relay's `transport` set for the session (`cwndBlockedTime`, `flowBlockedTime`), or the relay's load (`relay`) |
 | `objectsDropped` increases | The relay's delivery timeouts or policy |
+| None of `objectsForwarded`, `objectsDropped`, and `queuedObjects` increases | Upstream of the relay, or the relay's filters or policy for the subscription |
 | `objectsForwarded` increases, but the subscriber's `objectsReceived` does not | The last hop, or the subscriber's transport |
 | Objects arrive, but frames are not decoded or playback stalls | The subscriber's media or playback layer (`inbound-media`, `playback`) |
 {: title="Locating a Problem"}
@@ -486,9 +479,8 @@ each track, and then includes `trackName`.
 : Counter. As for the `relay` set.
 
 When the tracks of a namespace arrive from different sources, a set for the
-namespace omits `source` and `sourceId`, as {{MOQ-ANALYTICS}} requires for an
-attribute that does not have one value for the whole set, and a relay that needs
-to name the sources reports one set per track.
+namespace omits `source` and `sourceId`. A relay that reports these sources
+reports one set for each track.
 
 ## relay-link {#relay-link-set}
 
@@ -551,34 +543,15 @@ members.
 
 # Producing a Relay's Reports {#producing}
 
-A relay can produce its metric sets itself, or a relay agent can produce them for
-it. Collectors treat the two alike.
+A relay publishes its metric sets on an analytics track ({{MOQ-ANALYTICS}}),
+exports them to a monitoring system ({{export}}), or both. A relay agent can do so
+for a relay that does not produce metric sets, by deriving them from records that
+the relay keeps. A relay agent:
 
-A relay that produces its own metric sets publishes them on an analytics track
-({{MOQ-ANALYTICS}}), exports them to a monitoring system ({{export}}), or both.
-
-A relay agent derives the relay's metric sets from records that the relay already
-keeps, such as a status document, a metrics endpoint, or an access log with a
-record for each session or request. It reports them under the relay's reporter
-`id`, so that a collector can treat them as the relay's own. An operator can thus
-report the metric sets of this document for a relay that does not implement them,
-and later move to a relay that reports them itself without changes at the
-collector.
-
-A relay agent reports only what the relay's records contain. It omits a member
-that it cannot derive, as any reporter does, rather than estimating it. It takes
-the session UID of a session from the relay's records of that session; when the
-relay does not record it, the agent omits `sessionUid`, and its `session` sets can
-be joined only by inference ({{joining}}).
-
-A relay agent can also act as a collection point for reports delivered by reverse
-path to the relay (F1), by subscribing to their analytics tracks at the relay as
-any collector can ({{MOQ-ANALYTICS}}).
-
-The records of a relay are often sampled, delayed, or counted in ways of the
-relay's own. A relay agent SHOULD keep the counting rules of this document where
-the records allow it, and the counts of an agent compare with those of other
-reporters only as far as the records do.
+* reports under the reporter `id` of the relay;
+* omits the members that it cannot derive from the relay's records; and
+* takes the `sessionUid` of a session from the relay's record of that session, and
+  omits it when the relay does not record it.
 
 
 # Joining the Reports of a Delivery {#joining}
@@ -632,10 +605,6 @@ collector:
    session, or a `relay-link` set, whose `peer` names the upstream relay; and
 4. continues at step 2 with the upstream relay.
 
-Trouble that begins at a publisher shows at every relay on its paths. Trouble that
-begins at a relay or a connection between relays shows at that relay and at those
-that it feeds.
-
 
 # Aggregation {#aggregation}
 
@@ -674,28 +643,14 @@ reporter.
 
 ## Aggregating Across Relays {#fleet}
 
-A collector that builds a view of several relays, such as an operator's fleet or
-the relays that serve one track, aggregates their metric sets by the rules of
+A collector that aggregates the metric sets of several relays applies the rules of
 {{report-aggregation}}, with the following additions:
 
-* Counters are converted to increases over an interval for each relay and each
-  metric set `id` before they are summed, so that the restart of one relay is not
-  mistaken for a drop in traffic.
-* Gauges are summed only over relays whose scopes do not overlap. The
-  `subscribers` of the `relay` and `relay-track` sets leave out the sessions of
-  other relays, so that their sum counts each subscriber session once.
-* The CPU utilization of several relays is the increase of their summed `cpuTime`
-  divided by the length of the interval and by their summed `cpuCapacity`, not the
-  mean of their individual utilizations.
-* The view states how many relays it covers, and identifies relays whose reports
-  are missing or older than the reporting interval, rather than presenting a
-  partial view as complete.
-
-Two sums over the relays are useful for a track or namespace. The sum of
-`subscribers` is its audience at that time, since sessions between relays are left
-out. The sum of `bytesReceived` over relays with the `source` `publisher` is what
-its publishers sent, which can be compared with the sum of `subscriberBytesSent`
-to find how much of the delivery the relays took over.
+* Counters are converted to increases over an interval, for each relay and each
+  metric set `id`, before they are summed.
+* Gauges are summed only over relays whose scopes do not overlap. The `subscribers`
+  members of the `relay` and `relay-track` sets exclude the sessions of other relays,
+  so that their sum counts each subscriber session once.
 
 
 # Session-Level Analytics Track {#session-track}
@@ -705,10 +660,10 @@ a session-level track ({{MOQT}}). Such a track belongs to one session, is manage
 by the MoQT implementation rather than the application, is not forwarded by
 relays, and needs no announced namespace.
 
-A relay can thus give its client measurements that the client cannot make, which
-matters most for clients in web browsers, where an application sees little or
-nothing of the state of the QUIC connection. The same measurements let a client
-learn where the delivery of one of its subscriptions stopped ({{reading-view}}).
+A relay can thus give its client measurements that the client cannot make itself,
+such as the state of the relay's queues and of the QUIC connection in the
+direction toward the client. They show where the delivery of a subscription
+stopped ({{reading-view}}).
 
 ## The .session/analytics Track
 
@@ -726,7 +681,7 @@ server:
 
 * sends reports only while the subscription is established and its forward state
   allows it;
-* SHOULD use the lowest publisher priority, so that reports yield to media;
+* SHOULD use the publisher priority 255, the lowest, so that reports yield to media;
 * chooses the reporting interval, which SHOULD NOT be shorter than one second; and
 * MAY end the track at any time with PUBLISH_DONE.
 
@@ -751,32 +706,19 @@ in order to produce its view, and it limits the rate and the size of its reports
 A member that the relay cannot measure or does not disclose is omitted, and the
 relay need not say why.
 
-A client treats the relay's view as that of one relay at one time. It continues to
-apply its own timeouts and retry limits, does not conclude from the view that an
-upstream party is at fault, and does not conclude from the absence of a view that
-delivery is healthy.
+The relay's view describes one relay at one time. The absence of a view or of a
+member does not indicate that delivery is healthy.
 
 ## Reading the Relay's View {#reading-view}
 
-A client that notices a stall subscribes to the track, or keeps a subscription to
-it. Two successive `subscription` sets for the stalled subscription show where
-progress stopped at the relay:
+A client can compare two successive `subscription` sets of a subscription that has
+stalled. {{locating}} gives the meaning of the changes between them, and the
+relay's `transport` set shows whether congestion control or flow control blocks
+the relay's sending on the session.
 
-* If none of `objectsForwarded`, `objectsDropped`, and `queuedObjects` increases,
-  the relay has accepted nothing new for the subscription. The cause lies upstream
-  of the relay or in its policy, and the set does not say which.
-* If `queuedObjects` rises while `objectsForwarded` does not increase, the Objects
-  wait for the transport, which can be blocked by congestion or flow control on
-  the client's own session, as the relay's `transport` set shows, or by the
-  relay's load. `stallCount` and `totalStallTime` count such waits once they last
-  longer than the relay's threshold.
-* If `objectsDropped` increases, Objects expired or were discarded at the relay.
-* If `objectsForwarded` increases while the client receives nothing, delivery
-  stalls on the last hop or in the client.
-
-A refused request needs no track: the Error Code and Retry Interval of
-REQUEST_ERROR ({{MOQT}}) tell the client whether and when the request can be
-retried.
+The relay's view does not describe refused requests. The Error Code and Retry
+Interval of REQUEST_ERROR ({{MOQT}}) tell the client whether and when a request
+can be retried.
 
 ## Passing On the Relay's View {#passing-on}
 
