@@ -286,8 +286,8 @@ reporters can be compared.
    been handed to the transport, `objectsDropped` if the relay chose not to send
    it, or `queuedObjects` while it is still held.
 4. The next relay downstream counts the Objects at step 2, and a subscriber counts
-   them in `objectsReceived` of its `inbound-track` set. Objects that it
-   determines not to have been received are counted in `objectsLost`.
+   them in `objectsReceived` of its `inbound-track` set. Objects that it stopped
+   waiting for are counted in `objectsLost`.
 5. A subscriber that decodes and plays the media counts frames in its
    `inbound-media` set, and Objects not rendered in its `playback` set. How
    Objects map to frames depends on the packaging; with {{LOC}}, each Object
@@ -295,10 +295,10 @@ reporters can be compared.
 
 ## Relations Between the Counts {#relations}
 
-In a `subscription` set, an Object that the relay accepted for the subscription is
-counted in exactly one of `objectsForwarded`, `objectsDropped`, and
-`queuedObjects`. An Object of which only part has been handed to the transport is
-counted in `queuedObjects` until its handoff completes.
+A relay that reports `objectsForwarded`, `objectsDropped`, and `queuedObjects` in
+a `subscription` set MUST count each Object that it accepted for the subscription
+in exactly one of them. An Object of which only part has been handed to the
+transport is counted in `queuedObjects` until its handoff completes.
 
 Across one hop, over an interval much longer than Objects take to cross it, the
 increase in the sender's count of Objects sent or forwarded is at least the
@@ -311,8 +311,8 @@ brief difference can consist of Objects in flight alone.
 Counts are comparable only when they are made alike:
 
 * Distinct Objects: a relay counts each distinct, complete Object at most once in
-  each member. A subscriber reports Objects received more than once in
-  `duplicates` ({{MOQ-ANALYTICS}}).
+  each member. A subscriber counts each distinct Object once in `objectsReceived`, and
+  counts an Object received again only in `duplicates` ({{MOQ-ANALYTICS}}).
 * Scope: a `subscription` set counts one subscription, whereas an `inbound-track`
   or `outbound-track` set counts one track on one session. A subscriber's
   `inbound-track` set compares with the `outbound-track` set of its edge relay for
@@ -332,7 +332,7 @@ over an interval. It indicates where a problem is likely to be, not its cause.
 |---|---|
 | `objectsReceived` stops increasing at the edge relay and at every relay upstream of it | The publisher, or its session to its edge relay |
 | `objectsReceived` increases at one relay but not at the next relay downstream | The first of the two relays, or the connection between them (`relay-link`) |
-| `queuedObjects` rises and `objectsForwarded` does not increase, or `stallCount` increases | Sending toward the subscriber: the relay's `transport` set for the session (`cwndBlockedTime`, `flowBlockedTime`), or the relay's load (`relay`) |
+| `queuedObjects` rises and `objectsForwarded` does not increase, or `deliveryStalls` increases | Sending toward the subscriber: the relay's `transport` set for the session (`cwndBlockedTime`, `flowBlockedTime`), or the relay's load (`relay`) |
 | `objectsDropped` increases | The relay's delivery timeouts or policy |
 | None of `objectsForwarded`, `objectsDropped`, and `queuedObjects` increases | Upstream of the relay, or the relay's filters or policy for the subscription |
 | `objectsForwarded` increases, but the subscriber's `objectsReceived` does not | The last hop, or the subscriber's transport |
@@ -363,9 +363,8 @@ A relay reports the following:
 * for each session, `inbound-track` and `outbound-track` sets for the tracks that
   it receives and sends on that session, and `subscription` sets with the members
   of {{subscription-members}}; and
-* `requests` sets, which count its requests by kind and outcome in both
-  directions, for each session or for the relay as a whole. Each retry is a
-  separate request.
+* `requests` sets, which count its requests by kind, direction, and outcome, for each
+  session or for the relay as a whole. Each retry is a separate request.
 
 A relay with many sessions need not report every per-session set to every
 collector. It can aggregate them ({{aggregation}}), and report the sets of
@@ -375,7 +374,9 @@ the reports of a subscriber ({{joining}}).
 ## relay {#relay-set}
 
 A `relay` set describes one relay: a process, or several that an operator runs as
-one. Counters cover all sessions of the relay.
+one. Counters cover all sessions of the relay. Some members of this set and of the
+`relay-track` set leave out the sessions of other relays, which a relay identifies
+by its configuration or by the authorization of the session.
 
 `name`:
 : Attribute. The name that the operator uses for the relay.
@@ -488,7 +489,8 @@ A `relay-link` set describes the connection between the reporting relay and one
 other relay, whichever protocol it uses.
 
 `peer`:
-: Attribute. The `name` in the `relay` set of the other relay.
+: Attribute. The reporter `id` of the other relay, when known, for example from its
+  reports or by configuration.
 
 `sessionId`:
 : Attribute. The `id` of the `session` set, when the connection is a MoQT session.
@@ -523,14 +525,18 @@ one track to one subscriber, as seen by the relay, and are counted as described 
   Excludes buffers inside the transport and the shared cache. Aggregated with
   `sum`.
 
-`stallCount`:
-: Counter. Times that delivery for this subscription made no progress, while
-  Objects were queued for it, for longer than a threshold of the relay's choosing.
+`deliveryStalls`:
+: Counter. Times that delivery for this subscription made no progress for at least
+  `deliveryStallThreshold` while Objects were queued for it.
 
-`totalStallTime`:
-: Counter, seconds. Time that delivery for this subscription spent in such
-  stalls, from the last progress before each stall until delivery resumed or the
-  subscription ended.
+`totalDeliveryStallTime`:
+: Counter, seconds. Time that delivery for this subscription spent in the stalls
+  counted in `deliveryStalls`, each from the last progress before it until delivery
+  resumed or the subscription ended.
+
+`deliveryStallThreshold`:
+: Attribute, seconds. The time without progress after which the relay counts a stall. A
+  relay that reports `deliveryStalls` or `totalDeliveryStallTime` MUST report it.
 
 An Object is identified by its Full Track Name, Group ID, and Object ID, and is
 counted at most once in each member during the lifetime of the set. Incomplete
@@ -602,7 +608,8 @@ collector:
    reports, and the path ends;
 3. otherwise, the named set describes the connection to the upstream relay: a
    `session` set, whose `sessionUid` the upstream relay also reports for the same
-   session, or a `relay-link` set, whose `peer` names the upstream relay; and
+   session, or a `relay-link` set, whose `peer` is the reporter `id` of the upstream
+   relay; and
 4. continues at step 2 with the upstream relay.
 
 
@@ -610,47 +617,44 @@ collector:
 
 ## Aggregating Metric Sets {#report-aggregation}
 
-A collector, or a relay that is a collection point, can aggregate metric sets of
-the same type from several reporters, for example all `playback` sets for one
-track, into a single metric set that it reports under its own reporter `id`. In an
-aggregated metric set:
+An aggregator, which is a collector or a relay that is a collection point, can
+aggregate metric sets of the same type from several reporters, for example all
+`playback` sets for one track, into a single metric set that it reports under its
+own reporter `id`. In an aggregated metric set:
 
-* the `sources` member MUST give the number of metric sets aggregated;
-* each counter is the sum of the corresponding counters;
-* each counter map is the sum of the corresponding entries, over the union of
-  their keys;
-* each histogram is the merge of the corresponding histograms, which requires
-  that they use the same bounds;
-* each gauge is aggregated using the rule stated in its definition, and is
-  omitted when that rule is `none` or when any aggregated set does not report it.
-  A `mean` is weighted by the `sources` of each set, which is 1 for a metric set
-  that is not itself aggregated; and
-* an attribute is included only if it has the same value in every aggregated
-  set.
-
-An aggregated metric set can itself be aggregated. Its `sources` is then the sum
-of the `sources` of the sets aggregated, and apart from its `timestamp` the result
-is the same as that of aggregating the original sets at once.
+* the `sources` member MUST give the number of metric sets from which the gauges are
+  aggregated, where a set that is itself aggregated counts as its own `sources`;
+* each counter and counter map, and the `count`, `sum`, and `counts` of each
+  histogram, accumulate the increases of the corresponding values in the sources. The
+  first value received from a source is an increase from zero. A source that ends, or
+  that is replaced by one with a new `id`, does not reduce them;
+* a histogram omits `bounds` and `counts` when its sources use different bounds. Its
+  `min` is the least and its `max` the greatest of the corresponding values, and each
+  is omitted when a source does not report it;
+* each gauge is aggregated by its rule ({{MOQ-ANALYTICS}}), and is omitted when that
+  rule is `none` or when any source does not report it. A `mean` is weighted by the
+  `sources` of each set, which is 1 for a set that is not itself aggregated;
+* an attribute is included only if it has the same value in every source; and
+* members that identify a session, a peer, or another metric set (`sessionId`,
+  `transportId`, `trackId`, `trackIds`, `sessionUid`, `peerReporterId`, `requestId`,
+  and `sourceId`) are omitted.
 
 The `timestamp` of an aggregated metric set is the time at which the aggregation
-was performed. Metric sets whose `timestamp` values differ by more than the
-reporting interval in effect SHOULD NOT be aggregated.
+was performed. Gauges whose `timestamp` values differ by more than the reporting
+interval in effect SHOULD NOT be aggregated. Metric sets with the `observer`
+`peer` MUST NOT be aggregated with metric sets that their reporter measured
+itself.
 
-Only metric sets from reporters whose reports the aggregating party is permitted
-to read are aggregated. An aggregated metric set is a claim of the party that
-aggregated it, and MUST NOT be presented as the observation of any single
-reporter.
+An aggregator MUST NOT aggregate metric sets from reporters whose reports it is
+not permitted to read. An aggregated metric set is a claim of the aggregator, and
+MUST NOT be presented as the observation of any single reporter.
 
 ## Aggregating Across Relays {#fleet}
 
-A collector that aggregates the metric sets of several relays applies the rules of
-{{report-aggregation}}, with the following additions:
-
-* Counters are converted to increases over an interval, for each relay and each
-  metric set `id`, before they are summed.
-* Gauges are summed only over relays whose scopes do not overlap. The `subscribers`
-  members of the `relay` and `relay-track` sets exclude the sessions of other relays,
-  so that their sum counts each subscriber session once.
+The rules of {{report-aggregation}} apply to the metric sets of several relays.
+Gauges are summed only over relays whose scopes do not overlap. The `subscribers`
+members of the `relay` and `relay-track` sets exclude the sessions of other
+relays, so that their sum counts each subscriber session once.
 
 
 # Session-Level Analytics Track {#session-track}
@@ -684,6 +688,10 @@ server:
 * SHOULD use the publisher priority 255, the lowest, so that reports yield to media;
 * chooses the reporting interval, which SHOULD NOT be shorter than one second; and
 * MAY end the track at any time with PUBLISH_DONE.
+
+The reporter `id` in these reports identifies the relay for this track only, and
+MAY differ from the one in the relay's other reports. The client joins the reports
+with its own by the session on which they arrive.
 
 ## The Relay's View of a Session {#relay-view}
 
@@ -787,8 +795,8 @@ A relay agent reads records that describe individual sessions, and is subject to
 the same access controls as those records.
 
 Anyone who knows the session UID of a session can send reports that claim it.
-Endpoints and collectors keep it out of public data, such as status pages, and out
-of logs that others can read.
+Endpoints and collectors SHOULD keep it out of public data and out of logs that
+others can read.
 
 
 # Privacy Considerations
@@ -818,7 +826,7 @@ This document requests that IANA register the following entry in the "Session-Le
 Track Names" registry established by {{MOQT}}:
 
 Track Namespace:
-: (empty)
+: (empty, under the `.session` namespace)
 
 Track Name:
 : `analytics`
@@ -914,8 +922,9 @@ $$subscription-members //= (
   ? bytesDropped: counter,
   ? queuedObjects: uint,
   ? queuedBytes: uint,
-  ? stallCount: counter,
-  ? totalStallTime: seconds,
+  ? deliveryStalls: counter,
+  ? totalDeliveryStallTime: seconds,
+  ? deliveryStallThreshold: seconds,
 )
 ~~~
 {: title="Relay Metric Sets CDDL"}
@@ -924,15 +933,13 @@ $$subscription-members //= (
 # Open Issues {#open-issues}
 {:removeinrfc="true"}
 
-1. Should {{MOQ-ANALYTICS}} state that `objectsReceived` excludes duplicates, so
-   that it compares directly with `objectsForwarded`?
-2. Should a client be able to ask for part of the relay's view, such as only its
+1. Should a client be able to ask for part of the relay's view, such as only its
    `subscription` sets, to bound the size of reports when it has many
    subscriptions?
-3. Which members of the `relay` set should every relay report?
-4. How should a relay count the members of {{subscription-members}} when it serves
+2. Which members of the `relay` set should every relay report?
+3. How should a relay count the members of {{subscription-members}} when it serves
    several subscriptions with one delivery?
-5. Should the client of a session also be able to serve the session-level track,
+4. Should the client of a session also be able to serve the session-level track,
    to deliver its own Metric Reports to its edge relay? Reports on that track
    arrive on the session that they describe, so the relay joins them without an
    identifier, and no namespace is announced for each client.
