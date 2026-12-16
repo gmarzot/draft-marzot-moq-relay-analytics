@@ -1728,8 +1728,8 @@ it, or <code>queuedObjects</code> while it is still held.<a href="#section-4-2.3
 </li>
         <li id="section-4-2.4">
           <p id="section-4-2.4.1">The next relay downstream counts the Objects at step 2, and a subscriber counts
-them in <code>objectsReceived</code> of its <code>inbound-track</code> set. Objects that it
-determines not to have been received are counted in <code>objectsLost</code>.<a href="#section-4-2.4.1" class="pilcrow">¶</a></p>
+them in <code>objectsReceived</code> of its <code>inbound-track</code> set. Objects that it stopped
+waiting for are counted in <code>objectsLost</code>.<a href="#section-4-2.4.1" class="pilcrow">¶</a></p>
 </li>
         <li id="section-4-2.5">
           <p id="section-4-2.5.1">A subscriber that decodes and plays the media counts frames in its
@@ -1743,10 +1743,10 @@ carries one frame.<a href="#section-4-2.5.1" class="pilcrow">¶</a></p>
         <h3 id="name-relations-between-the-count">
 <a href="#section-4.1" class="section-number selfRef">4.1. </a><a href="#name-relations-between-the-count" class="section-name selfRef">Relations Between the Counts</a>
         </h3>
-<p id="section-4.1-1">In a <code>subscription</code> set, an Object that the relay accepted for the subscription is
-counted in exactly one of <code>objectsForwarded</code>, <code>objectsDropped</code>, and
-<code>queuedObjects</code>. An Object of which only part has been handed to the transport is
-counted in <code>queuedObjects</code> until its handoff completes.<a href="#section-4.1-1" class="pilcrow">¶</a></p>
+<p id="section-4.1-1">A relay that reports <code>objectsForwarded</code>, <code>objectsDropped</code>, and <code>queuedObjects</code> in
+a <code>subscription</code> set <span class="bcp14">MUST</span> count each Object that it accepted for the subscription
+in exactly one of them. An Object of which only part has been handed to the
+transport is counted in <code>queuedObjects</code> until its handoff completes.<a href="#section-4.1-1" class="pilcrow">¶</a></p>
 <p id="section-4.1-2">Across one hop, over an interval much longer than Objects take to cross it, the
 increase in the sender's count of Objects sent or forwarded is at least the
 increase in the receiver's count of Objects received. The difference consists of
@@ -1758,8 +1758,8 @@ brief difference can consist of Objects in flight alone.<a href="#section-4.1-2"
 <ul class="normal">
 <li class="normal" id="section-4.1-4.1">
             <p id="section-4.1-4.1.1">Distinct Objects: a relay counts each distinct, complete Object at most once in
-each member. A subscriber reports Objects received more than once in
-<code>duplicates</code> (<span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>).<a href="#section-4.1-4.1.1" class="pilcrow">¶</a></p>
+each member. A subscriber counts each distinct Object once in <code>objectsReceived</code>, and
+counts an Object received again only in <code>duplicates</code> (<span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>).<a href="#section-4.1-4.1.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-4.1-4.2">
             <p id="section-4.1-4.2.1">Scope: a <code>subscription</code> set counts one subscription, whereas an <code>inbound-track</code>
@@ -1810,7 +1810,7 @@ over an interval. It indicates where a problem is likely to be, not its cause.<a
             </tr>
             <tr>
               <td class="text-left" rowspan="1" colspan="1">
-                <code>queuedObjects</code> rises and <code>objectsForwarded</code> does not increase, or <code>stallCount</code> increases</td>
+                <code>queuedObjects</code> rises and <code>objectsForwarded</code> does not increase, or <code>deliveryStalls</code> increases</td>
               <td class="text-left" rowspan="1" colspan="1">Sending toward the subscriber: the relay's <code>transport</code> set for the session (<code>cwndBlockedTime</code>, <code>flowBlockedTime</code>), or the relay's load (<code>relay</code>)</td>
             </tr>
             <tr>
@@ -1874,9 +1874,8 @@ it receives and sends on that session, and <code>subscription</code> sets with t
 of <a href="#subscription-members" class="auto internal xref">Section 5.5</a>; and<a href="#section-5.1-3.4.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-5.1-3.5">
-            <p id="section-5.1-3.5.1"><code>requests</code> sets, which count its requests by kind and outcome in both
-directions, for each session or for the relay as a whole. Each retry is a
-separate request.<a href="#section-5.1-3.5.1" class="pilcrow">¶</a></p>
+            <p id="section-5.1-3.5.1"><code>requests</code> sets, which count its requests by kind, direction, and outcome, for each
+session or for the relay as a whole. Each retry is a separate request.<a href="#section-5.1-3.5.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
 <p id="section-5.1-4">A relay with many sessions need not report every per-session set to every
@@ -1891,7 +1890,9 @@ the reports of a subscriber (<a href="#joining" class="auto internal xref">Secti
 <a href="#section-5.2" class="section-number selfRef">5.2. </a><a href="#name-relay" class="section-name selfRef">relay</a>
         </h3>
 <p id="section-5.2-1">A <code>relay</code> set describes one relay: a process, or several that an operator runs as
-one. Counters cover all sessions of the relay.<a href="#section-5.2-1" class="pilcrow">¶</a></p>
+one. Counters cover all sessions of the relay. Some members of this set and of the
+<code>relay-track</code> set leave out the sessions of other relays, which a relay identifies
+by its configuration or by the authorization of the session.<a href="#section-5.2-1" class="pilcrow">¶</a></p>
 <span class="break"></span><dl class="dlParallel" id="section-5.2-2">
           <dt id="section-5.2-2.1">
 <code>name</code>:</dt>
@@ -2092,7 +2093,8 @@ other relay, whichever protocol it uses.<a href="#section-5.4-1" class="pilcrow"
           <dt id="section-5.4-2.1">
 <code>peer</code>:</dt>
           <dd style="margin-left: 1.5em" id="section-5.4-2.2">
-            <p id="section-5.4-2.2.1">Attribute. The <code>name</code> in the <code>relay</code> set of the other relay.<a href="#section-5.4-2.2.1" class="pilcrow">¶</a></p>
+            <p id="section-5.4-2.2.1">Attribute. The reporter <code>id</code> of the other relay, when known, for example from its
+reports or by configuration.<a href="#section-5.4-2.2.1" class="pilcrow">¶</a></p>
 </dd>
           <dd class="break"></dd>
 <dt id="section-5.4-2.3">
@@ -2156,18 +2158,25 @@ Excludes buffers inside the transport and the shared cache. Aggregated with
 </dd>
           <dd class="break"></dd>
 <dt id="section-5.5-2.7">
-<code>stallCount</code>:</dt>
+<code>deliveryStalls</code>:</dt>
           <dd style="margin-left: 1.5em" id="section-5.5-2.8">
-            <p id="section-5.5-2.8.1">Counter. Times that delivery for this subscription made no progress, while
-Objects were queued for it, for longer than a threshold of the relay's choosing.<a href="#section-5.5-2.8.1" class="pilcrow">¶</a></p>
+            <p id="section-5.5-2.8.1">Counter. Times that delivery for this subscription made no progress for at least
+<code>deliveryStallThreshold</code> while Objects were queued for it.<a href="#section-5.5-2.8.1" class="pilcrow">¶</a></p>
 </dd>
           <dd class="break"></dd>
 <dt id="section-5.5-2.9">
-<code>totalStallTime</code>:</dt>
+<code>totalDeliveryStallTime</code>:</dt>
           <dd style="margin-left: 1.5em" id="section-5.5-2.10">
-            <p id="section-5.5-2.10.1">Counter, seconds. Time that delivery for this subscription spent in such
-stalls, from the last progress before each stall until delivery resumed or the
-subscription ended.<a href="#section-5.5-2.10.1" class="pilcrow">¶</a></p>
+            <p id="section-5.5-2.10.1">Counter, seconds. Time that delivery for this subscription spent in the stalls
+counted in <code>deliveryStalls</code>, each from the last progress before it until delivery
+resumed or the subscription ended.<a href="#section-5.5-2.10.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-5.5-2.11">
+<code>deliveryStallThreshold</code>:</dt>
+          <dd style="margin-left: 1.5em" id="section-5.5-2.12">
+            <p id="section-5.5-2.12.1">Attribute, seconds. The time without progress after which the relay counts a stall. A
+relay that reports <code>deliveryStalls</code> or <code>totalDeliveryStallTime</code> <span class="bcp14">MUST</span> report it.<a href="#section-5.5-2.12.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 </dl>
@@ -2273,7 +2282,8 @@ reports, and the path ends;<a href="#section-7.2-2.2.1" class="pilcrow">¶</a></
           <li id="section-7.2-2.3">
             <p id="section-7.2-2.3.1">otherwise, the named set describes the connection to the upstream relay: a
 <code>session</code> set, whose <code>sessionUid</code> the upstream relay also reports for the same
-session, or a <code>relay-link</code> set, whose <code>peer</code> names the upstream relay; and<a href="#section-7.2-2.3.1" class="pilcrow">¶</a></p>
+session, or a <code>relay-link</code> set, whose <code>peer</code> is the reporter <code>id</code> of the upstream
+relay; and<a href="#section-7.2-2.3.1" class="pilcrow">¶</a></p>
 </li>
           <li id="section-7.2-2.4">
             <p id="section-7.2-2.4.1">continues at step 2 with the upstream relay.<a href="#section-7.2-2.4.1" class="pilcrow">¶</a></p>
@@ -2293,46 +2303,48 @@ session, or a <code>relay-link</code> set, whose <code>peer</code> names the ups
         <h3 id="name-aggregating-metric-sets">
 <a href="#section-8.1" class="section-number selfRef">8.1. </a><a href="#name-aggregating-metric-sets" class="section-name selfRef">Aggregating Metric Sets</a>
         </h3>
-<p id="section-8.1-1">A collector, or a relay that is a collection point, can aggregate metric sets of
-the same type from several reporters, for example all <code>playback</code> sets for one
-track, into a single metric set that it reports under its own reporter <code>id</code>. In an
-aggregated metric set:<a href="#section-8.1-1" class="pilcrow">¶</a></p>
+<p id="section-8.1-1">An aggregator, which is a collector or a relay that is a collection point, can
+aggregate metric sets of the same type from several reporters, for example all
+<code>playback</code> sets for one track, into a single metric set that it reports under its
+own reporter <code>id</code>. In an aggregated metric set:<a href="#section-8.1-1" class="pilcrow">¶</a></p>
 <ul class="normal">
 <li class="normal" id="section-8.1-2.1">
-            <p id="section-8.1-2.1.1">the <code>sources</code> member <span class="bcp14">MUST</span> give the number of metric sets aggregated;<a href="#section-8.1-2.1.1" class="pilcrow">¶</a></p>
+            <p id="section-8.1-2.1.1">the <code>sources</code> member <span class="bcp14">MUST</span> give the number of metric sets from which the gauges are
+aggregated, where a set that is itself aggregated counts as its own <code>sources</code>;<a href="#section-8.1-2.1.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-8.1-2.2">
-            <p id="section-8.1-2.2.1">each counter is the sum of the corresponding counters;<a href="#section-8.1-2.2.1" class="pilcrow">¶</a></p>
+            <p id="section-8.1-2.2.1">each counter and counter map, and the <code>count</code>, <code>sum</code>, and <code>counts</code> of each
+histogram, accumulate the increases of the corresponding values in the sources. The
+first value received from a source is an increase from zero. A source that ends, or
+that is replaced by one with a new <code>id</code>, does not reduce them;<a href="#section-8.1-2.2.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-8.1-2.3">
-            <p id="section-8.1-2.3.1">each counter map is the sum of the corresponding entries, over the union of
-their keys;<a href="#section-8.1-2.3.1" class="pilcrow">¶</a></p>
+            <p id="section-8.1-2.3.1">a histogram omits <code>bounds</code> and <code>counts</code> when its sources use different bounds. Its
+<code>min</code> is the least and its <code>max</code> the greatest of the corresponding values, and each
+is omitted when a source does not report it;<a href="#section-8.1-2.3.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-8.1-2.4">
-            <p id="section-8.1-2.4.1">each histogram is the merge of the corresponding histograms, which requires
-that they use the same bounds;<a href="#section-8.1-2.4.1" class="pilcrow">¶</a></p>
+            <p id="section-8.1-2.4.1">each gauge is aggregated by its rule (<span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span>), and is omitted when that
+rule is <code>none</code> or when any source does not report it. A <code>mean</code> is weighted by the
+<code>sources</code> of each set, which is 1 for a set that is not itself aggregated;<a href="#section-8.1-2.4.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-8.1-2.5">
-            <p id="section-8.1-2.5.1">each gauge is aggregated using the rule stated in its definition, and is
-omitted when that rule is <code>none</code> or when any aggregated set does not report it.
-A <code>mean</code> is weighted by the <code>sources</code> of each set, which is 1 for a metric set
-that is not itself aggregated; and<a href="#section-8.1-2.5.1" class="pilcrow">¶</a></p>
+            <p id="section-8.1-2.5.1">an attribute is included only if it has the same value in every source; and<a href="#section-8.1-2.5.1" class="pilcrow">¶</a></p>
 </li>
           <li class="normal" id="section-8.1-2.6">
-            <p id="section-8.1-2.6.1">an attribute is included only if it has the same value in every aggregated
-set.<a href="#section-8.1-2.6.1" class="pilcrow">¶</a></p>
+            <p id="section-8.1-2.6.1">members that identify a session, a peer, or another metric set (<code>sessionId</code>,
+<code>transportId</code>, <code>trackId</code>, <code>trackIds</code>, <code>sessionUid</code>, <code>peerReporterId</code>, <code>requestId</code>,
+and <code>sourceId</code>) are omitted.<a href="#section-8.1-2.6.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
-<p id="section-8.1-3">An aggregated metric set can itself be aggregated. Its <code>sources</code> is then the sum
-of the <code>sources</code> of the sets aggregated, and apart from its <code>timestamp</code> the result
-is the same as that of aggregating the original sets at once.<a href="#section-8.1-3" class="pilcrow">¶</a></p>
-<p id="section-8.1-4">The <code>timestamp</code> of an aggregated metric set is the time at which the aggregation
-was performed. Metric sets whose <code>timestamp</code> values differ by more than the
-reporting interval in effect <span class="bcp14">SHOULD NOT</span> be aggregated.<a href="#section-8.1-4" class="pilcrow">¶</a></p>
-<p id="section-8.1-5">Only metric sets from reporters whose reports the aggregating party is permitted
-to read are aggregated. An aggregated metric set is a claim of the party that
-aggregated it, and <span class="bcp14">MUST NOT</span> be presented as the observation of any single
-reporter.<a href="#section-8.1-5" class="pilcrow">¶</a></p>
+<p id="section-8.1-3">The <code>timestamp</code> of an aggregated metric set is the time at which the aggregation
+was performed. Gauges whose <code>timestamp</code> values differ by more than the reporting
+interval in effect <span class="bcp14">SHOULD NOT</span> be aggregated. Metric sets with the <code>observer</code>
+          <code>peer</code> <span class="bcp14">MUST NOT</span> be aggregated with metric sets that their reporter measured
+itself.<a href="#section-8.1-3" class="pilcrow">¶</a></p>
+<p id="section-8.1-4">An aggregator <span class="bcp14">MUST NOT</span> aggregate metric sets from reporters whose reports it is
+not permitted to read. An aggregated metric set is a claim of the aggregator, and
+<span class="bcp14">MUST NOT</span> be presented as the observation of any single reporter.<a href="#section-8.1-4" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="fleet">
@@ -2340,19 +2352,10 @@ reporter.<a href="#section-8.1-5" class="pilcrow">¶</a></p>
         <h3 id="name-aggregating-across-relays">
 <a href="#section-8.2" class="section-number selfRef">8.2. </a><a href="#name-aggregating-across-relays" class="section-name selfRef">Aggregating Across Relays</a>
         </h3>
-<p id="section-8.2-1">A collector that aggregates the metric sets of several relays applies the rules of
-<a href="#report-aggregation" class="auto internal xref">Section 8.1</a>, with the following additions:<a href="#section-8.2-1" class="pilcrow">¶</a></p>
-<ul class="normal">
-<li class="normal" id="section-8.2-2.1">
-            <p id="section-8.2-2.1.1">Counters are converted to increases over an interval, for each relay and each
-metric set <code>id</code>, before they are summed.<a href="#section-8.2-2.1.1" class="pilcrow">¶</a></p>
-</li>
-          <li class="normal" id="section-8.2-2.2">
-            <p id="section-8.2-2.2.1">Gauges are summed only over relays whose scopes do not overlap. The <code>subscribers</code>
-members of the <code>relay</code> and <code>relay-track</code> sets exclude the sessions of other relays,
-so that their sum counts each subscriber session once.<a href="#section-8.2-2.2.1" class="pilcrow">¶</a></p>
-</li>
-        </ul>
+<p id="section-8.2-1">The rules of <a href="#report-aggregation" class="auto internal xref">Section 8.1</a> apply to the metric sets of several relays.
+Gauges are summed only over relays whose scopes do not overlap. The <code>subscribers</code>
+members of the <code>relay</code> and <code>relay-track</code> sets exclude the sessions of other
+relays, so that their sum counts each subscriber session once.<a href="#section-8.2-1" class="pilcrow">¶</a></p>
 </section>
 </div>
 </section>
@@ -2399,6 +2402,9 @@ allows it;<a href="#section-9.1-4.1.1" class="pilcrow">¶</a></p>
             <p id="section-9.1-4.4.1"><span class="bcp14">MAY</span> end the track at any time with PUBLISH_DONE.<a href="#section-9.1-4.4.1" class="pilcrow">¶</a></p>
 </li>
         </ul>
+<p id="section-9.1-5">The reporter <code>id</code> in these reports identifies the relay for this track only, and
+<span class="bcp14">MAY</span> differ from the one in the relay's other reports. The client joins the reports
+with its own by the session on which they arrive.<a href="#section-9.1-5" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="relay-view">
@@ -2520,8 +2526,8 @@ are not operated by the operator, they can be protected end to end with
 <p id="section-11-5">A relay agent reads records that describe individual sessions, and is subject to
 the same access controls as those records.<a href="#section-11-5" class="pilcrow">¶</a></p>
 <p id="section-11-6">Anyone who knows the session UID of a session can send reports that claim it.
-Endpoints and collectors keep it out of public data, such as status pages, and out
-of logs that others can read.<a href="#section-11-6" class="pilcrow">¶</a></p>
+Endpoints and collectors <span class="bcp14">SHOULD</span> keep it out of public data and out of logs that
+others can read.<a href="#section-11-6" class="pilcrow">¶</a></p>
 </section>
 </div>
 <div id="privacy-considerations">
@@ -2555,7 +2561,7 @@ Track Names" registry established by <span>[<a href="#MOQT" class="cite xref">MO
 <span class="break"></span><dl class="dlParallel" id="section-13-2">
         <dt id="section-13-2.1">Track Namespace:</dt>
         <dd style="margin-left: 1.5em" id="section-13-2.2">
-          <p id="section-13-2.2.1">(empty)<a href="#section-13-2.2.1" class="pilcrow">¶</a></p>
+          <p id="section-13-2.2.1">(empty, under the <code>.session</code> namespace)<a href="#section-13-2.2.1" class="pilcrow">¶</a></p>
 </dd>
         <dd class="break"></dd>
 <dt id="section-13-2.3">Track Name:</dt>
@@ -2738,8 +2744,9 @@ $$subscription-members //= (
   ? bytesDropped: counter,
   ? queuedObjects: uint,
   ? queuedBytes: uint,
-  ? stallCount: counter,
-  ? totalStallTime: seconds,
+  ? deliveryStalls: counter,
+  ? totalDeliveryStallTime: seconds,
+  ? deliveryStallThreshold: seconds,
 )
 </pre>
 </div>
@@ -2756,26 +2763,22 @@ $$subscription-members //= (
 <p id="appendix-B-1">This section is to be removed before publishing as an RFC.<a href="#appendix-B-1" class="pilcrow">¶</a></p>
 <ol start="1" type="1" class="normal type-1" id="appendix-B-2">
 <li id="appendix-B-2.1">
-          <p id="appendix-B-2.1.1">Should <span>[<a href="#MOQ-ANALYTICS" class="cite xref">MOQ-ANALYTICS</a>]</span> state that <code>objectsReceived</code> excludes duplicates, so
-that it compares directly with <code>objectsForwarded</code>?<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.1.1">Should a client be able to ask for part of the relay's view, such as only its
+<code>subscription</code> sets, to bound the size of reports when it has many
+subscriptions?<a href="#appendix-B-2.1.1" class="pilcrow">¶</a></p>
 </li>
         <li id="appendix-B-2.2">
-          <p id="appendix-B-2.2.1">Should a client be able to ask for part of the relay's view, such as only its
-<code>subscription</code> sets, to bound the size of reports when it has many
-subscriptions?<a href="#appendix-B-2.2.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.2.1">Which members of the <code>relay</code> set should every relay report?<a href="#appendix-B-2.2.1" class="pilcrow">¶</a></p>
 </li>
         <li id="appendix-B-2.3">
-          <p id="appendix-B-2.3.1">Which members of the <code>relay</code> set should every relay report?<a href="#appendix-B-2.3.1" class="pilcrow">¶</a></p>
+          <p id="appendix-B-2.3.1">How should a relay count the members of <a href="#subscription-members" class="auto internal xref">Section 5.5</a> when it serves
+several subscriptions with one delivery?<a href="#appendix-B-2.3.1" class="pilcrow">¶</a></p>
 </li>
         <li id="appendix-B-2.4">
-          <p id="appendix-B-2.4.1">How should a relay count the members of <a href="#subscription-members" class="auto internal xref">Section 5.5</a> when it serves
-several subscriptions with one delivery?<a href="#appendix-B-2.4.1" class="pilcrow">¶</a></p>
-</li>
-        <li id="appendix-B-2.5">
-          <p id="appendix-B-2.5.1">Should the client of a session also be able to serve the session-level track,
+          <p id="appendix-B-2.4.1">Should the client of a session also be able to serve the session-level track,
 to deliver its own Metric Reports to its edge relay? Reports on that track
 arrive on the session that they describe, so the relay joins them without an
-identifier, and no namespace is announced for each client.<a href="#appendix-B-2.5.1" class="pilcrow">¶</a></p>
+identifier, and no namespace is announced for each client.<a href="#appendix-B-2.4.1" class="pilcrow">¶</a></p>
 </li>
       </ol>
 </section>
