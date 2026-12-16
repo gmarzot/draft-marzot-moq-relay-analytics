@@ -4,8 +4,8 @@
 
 Media Over QUIC                                                G. Marzot
 Internet-Draft                                                    Oracle
-Intended status: Standards Track                        15 December 2026
-Expires: 18 June 2027
+Intended status: Standards Track                        16 December 2026
+Expires: 19 June 2027
 
 
              Relay Analytics for Media over QUIC Transport
@@ -61,7 +61,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 18 June 2027.
+   This Internet-Draft will expire on 19 June 2027.
 
 Copyright Notice
 
@@ -850,8 +850,7 @@ Table of Contents
    make, which matters most for clients in web browsers, where an
    application sees little or nothing of the state of the QUIC
    connection.  The same measurements let a client learn where the
-   delivery of one of its subscriptions stopped (Section 9.3), which
-   addresses part of the problem described in [ISSUE1692] and [BISHT].
+   delivery of one of its subscriptions stopped (Section 9.3).
 
 9.1.  The .session/analytics Track
 
