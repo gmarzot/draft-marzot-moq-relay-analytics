@@ -1,6 +1,6 @@
 {
   "magic": "E!vIA5L86J2I",
-  "timestamp": "2026-12-15T17:18:50.133179+00:00",
+  "timestamp": "2026-12-17T03:42:40.690004+00:00",
   "repo": "gmarzot/draft-marzot-moq-relay-analytics",
   "labels": [
     {
@@ -96,7 +96,7 @@
       "labels": [],
       "body": "Cuts the draft down to what the proof of concept produces or uses (aiomoqt-relay, and the analytics sidecar including its translation of another relay's own records), drops the diagnostics framing, and words the terms it shares with the client draft exactly as that draft does.\n\n**Removed**\n- The diagnostics section. Its rules for the relay's view (own session only, the relay may omit, no upstream work, bounded cost, a missing value is not zero, advisory only) and how to read a stall move into the session-level track section.\n- Flow F4 and aggregation at relays toward an upstream relay. Aggregation is done by a collector, or by a relay that is a collection point.\n- Members no implementation reports: `relay` processingTime, heldTime, availabilityTime, duress, fetches, deliveryTimeoutResets; `relay-track` relays, largestLocation; `subscription` objectsObserved, lastForwardAge.\n- Open issues on where a REQUEST_ERROR arose, a per-request query message, and per-namespace sets.\n\n**Added or changed**\n- *Producing a Relay's Reports*: a relay agent derives the metric sets from the relay's status, metrics and access log, under the relay's reporter `id`, and omits what it cannot derive.\n- `relay-track` sets are per namespace by default; `sourceId` names the session on which the tracks arrive.\n- `subscription` gains `stallCount` and `totalStallTime`, named as in the `playback` set.\n- Joining: finding a session by its session UID, and following a track one relay at a time.\n- Export: the session UID goes into exported per-session records only where access control and retention match the relay's own records.\n- Definitions: the client draft's terms, word for word, plus Relay Agent, Join and Aggregate. Title without \"Diagnostics\"; citation label `BISHT`. Client reports on the session-level track become open issue 5.\n\n**What the proof of concept covers**\n\n| Part | aiomoqt-relay | Sidecar |\n|---|---|---|\n| `relay` set | in its status document | yes, also from another relay's metrics endpoint |\n| `relay-track` | per track, upstream named by session | rolled up per namespace |\n| `relay-link` | fabric peers: RTT, bytes, objects | RTT |\n| `subscription` members | dropped, queued, stall count and current stall length | yes |\n| `session` set with `sessionUid` | yes | joining by it not yet implemented |\n| `.session/analytics` relay view | yes | not consumed |\n| Aggregation across reporters and relays | no | yes, at the collector |\n| Export | OTLP log records | OTLP log records |\n\nGaps: aiomoqt reports the length of the current stall, not `totalStallTime`, and gives the relay's role per session as pub/sub rather than client/server. Per-subscription `objectsForwarded` was not checked in either code base.\n\n**Verification:** builds with kramdown-rfc and xml2rfc in the i-d-template container without warnings. The 15 terms defined in both drafts compared by script: identical apart from cross-references. \"diagnos\" appears only in the cited draft name and issue title. Companion vocabulary PR on the client draft: gmarzot/draft-marzot-moq-client-analytics#22.\n\n\n**Results** (added 2026-12-14)\n\nSession UID and relay agent, end to end on a moqx relay (dbbc8c0, draft 18), G5 player and broadcaster, one run each; the moqx relay sends its access log, and the agent derives session records from it:\n\n| Client | Its reported `sessionUid` equals the relay's SETUP record | Reports linked to the session |\n|---|---|---|\n| Player | yes | 4 viewer records |\n| Broadcaster | yes | 10 publisher records |\n\nNot tested: a session between two relays (the downstream relay reporting the upstream's value), and following a track across relays.\n",
       "createdAt": "2026-12-14T23:23:25Z",
-      "updatedAt": "2026-12-15T02:01:50Z",
+      "updatedAt": "2026-12-16T14:31:42Z",
       "baseRepository": "gmarzot/draft-marzot-moq-relay-analytics",
       "baseRefName": "main",
       "baseRefOid": "69cae60b0f4d8e9083d262ef56d08b805b98a7a9",
@@ -108,6 +108,90 @@
       "mergedBy": "gmarzot",
       "mergeCommit": {
         "oid": "c4fb56ade07ffaa01f97c25dc046593232d5d039"
+      },
+      "comments": [],
+      "reviews": []
+    },
+    {
+      "number": 3,
+      "id": "PR_kwDOWR-5lM8AAAABXMMjwg",
+      "title": "Drop the issue and draft citations from the session-level track section",
+      "url": "https://github.com/gmarzot/draft-marzot-moq-relay-analytics/pull/3",
+      "state": "MERGED",
+      "author": "gmarzot",
+      "authorAssociation": "OWNER",
+      "assignees": [],
+      "labels": [],
+      "body": "The section describes what the track gives a client; which discussion it came from does not belong there. The issue and the earlier draft stay cited in the Acknowledgments.\n\n**Verification:** Editor's Copy build on this branch, see the check below.",
+      "createdAt": "2026-12-15T19:56:58Z",
+      "updatedAt": "2026-12-16T14:30:38Z",
+      "baseRepository": "gmarzot/draft-marzot-moq-relay-analytics",
+      "baseRefName": "main",
+      "baseRefOid": "c4fb56ade07ffaa01f97c25dc046593232d5d039",
+      "headRepository": "gmarzot/draft-marzot-moq-relay-analytics",
+      "headRefName": "gmarzot-session-track-text",
+      "headRefOid": "2dea30a9bfad78e12fbf68245b9a05cec9d4724b",
+      "closedAt": "2026-12-16T14:29:14Z",
+      "mergedAt": "2026-12-16T14:29:14Z",
+      "mergedBy": "gmarzot",
+      "mergeCommit": {
+        "oid": "2efa6c306a2c507f793cea70c78c32594abf5213"
+      },
+      "comments": [],
+      "reviews": []
+    },
+    {
+      "number": 4,
+      "id": "PR_kwDOWR-5lM8AAAABXOtocA",
+      "title": "Editorial cleanup",
+      "url": "https://github.com/gmarzot/draft-marzot-moq-relay-analytics/pull/4",
+      "state": "MERGED",
+      "author": "gmarzot",
+      "authorAssociation": "OWNER",
+      "assignees": [],
+      "labels": [],
+      "body": "Editorial cleanup of the relay draft. Stacked on #3. No metric set or member changes.\n\n- Shorter abstract and introduction, without argument or opinion.\n- **Figure 1** draws reverse-path delivery from the publisher and the subscriber to their edge relays. The publisher's direct path to a collector is dotted, as the legend says.\n- **Relay agents:** reduced to three rules. An agent reports under the relay's reporter `id`, omits what it cannot derive, and takes the session UID from the relay's records.\n- **Aggregation across relays:** reduced to the two rules that a collector needs, on counters and on gauges. The rules on presenting a fleet view are gone.\n- **Reading a stall** refers to the table in *Locating a Problem*, which gains a row for a subscription on which nothing moves.\n- **Session-level track:** publisher priority 255 instead of \"the lowest publisher priority\". The advice on how a client reasons about the relay's view is gone.\n- `relay-track`: the rule for tracks of one namespace with different sources is stated here. It referred to a rule that the client draft does not have.\n\n**Verification:** builds with kramdown-rfc and xml2rfc in the i-d-template container without warnings. By script: no unused references, every member in the CDDL is defined in the text, and the 15 terms shared with the client draft are identical.\n",
+      "createdAt": "2026-12-15T22:47:28Z",
+      "updatedAt": "2026-12-16T14:30:38Z",
+      "baseRepository": "gmarzot/draft-marzot-moq-relay-analytics",
+      "baseRefName": "main",
+      "baseRefOid": "2efa6c306a2c507f793cea70c78c32594abf5213",
+      "headRepository": "gmarzot/draft-marzot-moq-relay-analytics",
+      "headRefName": "gmarzot-editorial",
+      "headRefOid": "bfced57e87b68c55cca30015417290dbd770dc5c",
+      "closedAt": "2026-12-16T14:29:26Z",
+      "mergedAt": "2026-12-16T14:29:26Z",
+      "mergedBy": "gmarzot",
+      "mergeCommit": {
+        "oid": "a32aa62e706c4af8320bb5f5dd83913a6fc8f349"
+      },
+      "comments": [],
+      "reviews": []
+    },
+    {
+      "number": 5,
+      "id": "PR_kwDOWR-5lM8AAAABXO_QDA",
+      "title": "Aggregation, stall, peer and counting rules for independent implementations",
+      "url": "https://github.com/gmarzot/draft-marzot-moq-relay-analytics/pull/5",
+      "state": "MERGED",
+      "author": "gmarzot",
+      "authorAssociation": "OWNER",
+      "assignees": [],
+      "labels": [],
+      "body": "The relay draft's part of closing gaps for independent implementations. Stacked on #4.\n\n- **Aggregation:** the rules are identical to the client draft's.\n  - Counters accumulate increases, so a source that leaves or resets does not reduce them. This replaces the separate rule for counters across relays.\n  - Identifiers of sessions, peers and other metric sets are left out, and histograms with different bounds lose their buckets.\n- **Delivery stalls:** `deliveryStalls` and `totalDeliveryStallTime` replace `stallCount` and `totalStallTime`, which mean playback stalls in the client draft. The new `deliveryStallThreshold` states what the relay counts as a stall.\n- **`relay-link`:** `peer` is the other relay's reporter `id`, not its display name.\n- **Counting:** an accepted Object MUST be counted in exactly one of forwarded, dropped, or queued.\n- **`requests`:** one set per kind and direction, as in the client draft.\n- **Session-level track:** the relay's reporter `id` there MAY differ from the one in its other reports.\n- **Session UID:** endpoints and collectors SHOULD keep it out of public data and logs, the same strength as in the client draft.\n- Open issue 1, on duplicates, is settled by the client draft.\n\n**Checks:** with the `cddl` tool, a report with `relay`, `relay-track`, `relay-link` and `subscription` sets is valid against the CDDL of both drafts. Builds with kramdown-rfc and xml2rfc in the i-d-template container.\n\n**Not yet implemented:** aiomoqt reports the length of the current stall, not the total, and does not report its threshold.\n",
+      "createdAt": "2026-12-15T23:08:05Z",
+      "updatedAt": "2026-12-16T14:30:38Z",
+      "baseRepository": "gmarzot/draft-marzot-moq-relay-analytics",
+      "baseRefName": "main",
+      "baseRefOid": "a32aa62e706c4af8320bb5f5dd83913a6fc8f349",
+      "headRepository": "gmarzot/draft-marzot-moq-relay-analytics",
+      "headRefName": "gmarzot-interop",
+      "headRefOid": "4ac43fad579038d8fd49f8c1c597f5fa4d8b2465",
+      "closedAt": "2026-12-16T14:29:38Z",
+      "mergedAt": "2026-12-16T14:29:38Z",
+      "mergedBy": "gmarzot",
+      "mergeCommit": {
+        "oid": "c83c79c7fa10fc8925699bb3ffdb7e2934ea49f3"
       },
       "comments": [],
       "reviews": []
