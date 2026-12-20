@@ -46,25 +46,12 @@ normative:
 informative:
   BISHT: I-D.altanai-moq-relay-diagnostics
   LOC: I-D.ietf-moq-loc
-  MOQ-QLOG: I-D.pardue-moq-qlog-moq-events
   SECURE-OBJECTS: I-D.ietf-moq-secure-objects
   ISSUE1692:
     title: "Way for client to get diagnostic data from relay"
     target: https://github.com/moq-wg/moq-transport/issues/1692
     author:
       org: MOQ Working Group
-    date: false
-  OPENMETRICS:
-    title: "OpenMetrics"
-    target: https://github.com/prometheus/OpenMetrics/blob/main/specification/OpenMetrics.md
-    author:
-      org: Prometheus Authors
-    date: false
-  OTEL:
-    title: "OpenTelemetry Metrics Data Model"
-    target: https://opentelemetry.io/docs/specs/otel/metrics/data-model/
-    author:
-      org: OpenTelemetry Authors
     date: false
 
 --- abstract
@@ -297,7 +284,7 @@ reporters can be compared.
    set for the session on which they arrive.
 3. For each subscription that it serves, a relay counts each Object that it
    accepts for the subscription, after its filters and policy, in one of three
-   members ({{subscription-members}}): `objectsForwarded` once the Object has
+   members ({{subscription-members}}): `objectsSent` once the Object has
    been handed to the transport, `objectsDropped` if the relay chose not to send
    it, or `queuedObjects` while it is still held.
 4. The next relay downstream counts the Objects at step 2, and a subscriber counts
@@ -310,7 +297,7 @@ reporters can be compared.
 
 ## Relations Between the Counts {#relations}
 
-A relay that reports `objectsForwarded`, `objectsDropped`, and `queuedObjects` in
+A relay that reports `objectsSent`, `objectsDropped`, and `queuedObjects` in
 a `subscription` set MUST count each Object that it accepted for the subscription
 in exactly one of them. An Object of which only part has been handed to the
 transport is counted in `queuedObjects` until its handoff completes.
@@ -327,12 +314,12 @@ Counts are comparable only when they are made alike:
 
 * Distinct Objects: a relay counts each distinct, complete Object at most once in
   each member. A subscriber counts each distinct Object once in `objectsReceived`, and
-  counts an Object received again only in `duplicates` ({{MOQ-ANALYTICS}}).
+  counts an Object received again only in `duplicateCount` ({{MOQ-ANALYTICS}}).
 * Scope: a `subscription` set counts one subscription, whereas an `inbound-track`
   or `outbound-track` set counts one track on one session. A subscriber's
   `inbound-track` set compares with the `outbound-track` set of its edge relay for
   the same session. The `objectsSent` of that `outbound-track` set is the sum of
-  `objectsForwarded` over the subscriptions to the track on that session.
+  `objectsSent` over the subscriptions to the track on that session.
 * Resets: increases are computed within one metric set `id` on each side, since a
   new `id` marks a reset of its counters ({{MOQ-ANALYTICS}}).
 * Time: reporters sample at different times with different clocks. Collectors
@@ -347,10 +334,11 @@ over an interval. It indicates where a problem is likely to be, not its cause.
 |---|---|
 | `objectsReceived` stops increasing at the edge relay and at every relay upstream of it | The publisher, or its session to its edge relay |
 | `objectsReceived` increases at one relay but not at the next relay downstream | The first of the two relays, or the connection between them (`relay-link`) |
-| `queuedObjects` rises and `objectsForwarded` does not increase, or `deliveryStalls` increases | Sending toward the subscriber: the relay's `transport` set for the session (`cwndBlockedTime`, `flowBlockedTime`), or the relay's load (`relay`) |
-| `objectsDropped` increases | The relay's delivery timeouts or policy |
-| None of `objectsForwarded`, `objectsDropped`, and `queuedObjects` increases | Upstream of the relay, or the relay's filters or policy for the subscription |
-| `objectsForwarded` increases, but the subscriber's `objectsReceived` does not | The last hop, or the subscriber's transport |
+| `queuedObjects` rises and `objectsSent` does not increase, or `deliveryStallCount` increases | Sending toward the subscriber: the relay's `transport` set for the session (`totalCongestionBlockedTime`, `totalFlowBlockedTime`), or the relay's load (`relay`) |
+| `objectsExpired` increases | Objects wait longer than their delivery timeout: sending toward the subscriber, as in the row above, or a delivery timeout too short for the path |
+| `objectsDropped` increases more than `objectsExpired` | The relay's policy, for example toward a subscriber that fell too far behind |
+| None of `objectsSent`, `objectsDropped`, and `queuedObjects` increases | Upstream of the relay, or the relay's filters or policy for the subscription |
+| `objectsSent` increases, but the subscriber's `objectsReceived` does not | The last hop, or the subscriber's transport |
 | Objects arrive, but frames are not decoded or playback stalls | The subscriber's media or playback layer (`inbound-media`, `playback`) |
 {: title="Locating a Problem"}
 
@@ -402,7 +390,7 @@ by its configuration or by the authorization of the session.
 `software`:
 : Attribute. The name and version of the relay implementation.
 
-`startTime`:
+`startedAt`:
 : Attribute. The time at which the relay started, in milliseconds since the Unix
   epoch.
 
@@ -438,21 +426,25 @@ by its configuration or by the authorization of the session.
   subscriber, for example because of a delivery timeout or because the subscriber
   fell too far behind, counted once per downstream delivery.
 
+`objectsExpired`, `bytesExpired`:
+: Counter. The part of `objectsDropped` and `bytesDropped` that the relay dropped
+  because their delivery timeout ({{MOQT}}) expired before they were sent.
+
 `cacheHits`, `cacheMisses`:
 : Counter. Object lookups satisfied, and not satisfied, by the relay cache.
 
-`cacheBytes`:
+`cachedBytes`:
 : Gauge, bytes. Object payload held in the cache, counted once per Full Track Name,
   Group ID, and Object ID. It excludes metadata and is not physical memory.
   Aggregated with `sum`.
 
-`cpuTime`:
+`totalCpuTime`:
 : Counter, seconds. CPU time used by the relay.
 
 `cpuCapacity`:
 : Gauge. The number of CPUs available to the relay, which need not be an integer.
   Aggregated with `sum`. The CPU utilization over an interval is the increase of
-  `cpuTime` divided by the length of the interval and by `cpuCapacity`.
+  `totalCpuTime` divided by the length of the interval and by `cpuCapacity`.
 
 `residentMemory`:
 : Gauge, bytes. Resident memory of the relay. Aggregated with `sum`.
@@ -461,7 +453,9 @@ by its configuration or by the authorization of the session.
 
 A `relay-track` set describes one track namespace at the relay, over all its
 tracks and all sessions that receive them. A relay MAY instead report one set for
-each track, and then includes `trackName`.
+each track, and then includes `trackName`. A relay MAY leave out the namespaces
+that it uses only for its own operation, such as those on which it exchanges
+control messages with other relays.
 
 `namespace`, `trackName`:
 : Attribute. The track namespace, as a list of strings, and the track name.
@@ -491,7 +485,7 @@ each track, and then includes `trackName`.
 : Counter, bytes. The part of `bytesSent` that was sent to sessions other than the
   sessions of other relays.
 
-`objectsDropped`, `bytesDropped`:
+`objectsDropped`, `bytesDropped`, `objectsExpired`, `bytesExpired`:
 : Counter. As for the `relay` set.
 
 When the tracks of a namespace arrive from different sources, a set for the
@@ -526,12 +520,12 @@ it serves, with the following additional members. They describe the delivery of
 one track to one subscriber, as seen by the relay, and are counted as described in
 {{counting}}.
 
-`objectsForwarded`, `bytesForwarded`:
+`objectsSent`, `bytesSent`:
 : Counter. Distinct, complete Objects, and their payload bytes, handed to the
   outgoing transport for this subscription. The handoff does not establish
   receipt, decoding, or playback.
 
-`objectsDropped`, `bytesDropped`:
+`objectsDropped`, `bytesDropped`, `objectsExpired`, `bytesExpired`:
 : Counter. As for the `relay` set, for this subscription.
 
 `queuedObjects`, `queuedBytes`:
@@ -540,18 +534,19 @@ one track to one subscriber, as seen by the relay, and are counted as described 
   Excludes buffers inside the transport and the shared cache. Aggregated with
   `sum`.
 
-`deliveryStalls`:
+`deliveryStallCount`:
 : Counter. Times that delivery for this subscription made no progress for at least
   `deliveryStallThreshold` while Objects were queued for it.
 
 `totalDeliveryStallTime`:
 : Counter, seconds. Time that delivery for this subscription spent in the stalls
-  counted in `deliveryStalls`, each from the last progress before it until delivery
-  resumed or the subscription ended.
+  counted in `deliveryStallCount`, each from the last progress before it until
+  delivery resumed or the subscription ended.
 
 `deliveryStallThreshold`:
-: Attribute, seconds. The time without progress after which the relay counts a stall. A
-  relay that reports `deliveryStalls` or `totalDeliveryStallTime` MUST report it.
+: Attribute, seconds. The time without progress after which the relay counts a
+  stall. A relay that reports `deliveryStallCount` or `totalDeliveryStallTime`
+  MUST report it.
 
 An Object is identified by its Full Track Name, Group ID, and Object ID, and is
 counted at most once in each member during the lifetime of the set. Incomplete
@@ -703,6 +698,11 @@ The track has a Track Namespace of one field, `.session`, and the Track Name
 `analytics`. Either endpoint of a session MAY serve it. Each endpoint requests
 the other's track with SUBSCRIBE. The Full Track Name is the same in both
 directions: a SUBSCRIBE asks for the track of the endpoint that receives it.
+
+Each endpoint serves one such track, which carries all of its reports about the
+session. The relay narrows the client's reports with the metric sets and the
+interval that its guidance asks for ({{guidance}}). A later document can define
+further session-level tracks, for example for part of an endpoint's reports.
 
 An endpoint that does not serve the track rejects the request with
 DOES_NOT_EXIST, as {{MOQT}} requires for an unrecognized session-level track.
@@ -868,26 +868,12 @@ them ({{flow}}), need not ask for them on the session-level analytics track.
 
 # Export to Monitoring Systems {#export}
 
-A relay or its relay agent can export the relay's metric sets to a monitoring
-system, such as one using OpenMetrics {{OPENMETRICS}} or OpenTelemetry {{OTEL}},
-instead of or in addition to publishing them on an analytics track. It then uses
-the naming rule of {{MOQ-ANALYTICS}}, so that, for example, `queuedBytes` of the
-`relay` set is exported as `moq_relay_queued_bytes`, and `objectsDropped` of the
-`relay-track` set as `moq_relay_track_objects_dropped_total`. The `name` and
-`region` of the `relay` set are exported as attributes of the relay rather than as
-metrics.
-
-The per-session sets of a relay with many sessions are not suitable as time series,
-for the reasons that {{MOQ-ANALYTICS}} gives for high-cardinality identifiers. A
-relay exports aggregates of them as metrics, and the sets of individual sessions as
-records, for example as log records, where a collector needs them. A relay that
-exports the records of individual sessions includes the session UID only when the
-monitoring system has the same access control and retention as the relay's own
-records of those sessions.
-
-An implementation MAY use the session UID as the identifier of the session in its
-qlog {{MOQ-QLOG}}, so that metric sets and event traces of one session can be
-joined.
+Exporting a relay's metric sets to other monitoring systems, and the records that
+a relay keeps of its own operation, such as access logs, are outside the scope of
+this document, as they are of {{MOQ-ANALYTICS}}. A relay or relay agent that
+exports metric sets can form metric names as the informative note there
+describes, so that, for example, `queuedBytes` of the `relay` set becomes
+`moq_relay_queued_bytes`.
 
 
 # Security Considerations {#security}
@@ -961,7 +947,10 @@ carries a network address of a client.
 
 The session UID links the records of a session held by different parties. It
 links nothing across sessions, and access to the joined records is subject to the
-same controls and retention as the records themselves.
+same controls and retention as the records themselves. A copy of a relay's records
+outside its reports, for example in a monitoring system ({{export}}), SHOULD
+include the session UID only where the copy has the same access control and
+retention as the relay's own records of the session.
 
 
 # IANA Considerations
@@ -1013,7 +1002,7 @@ relay-set = {
   ? name: tstr,
   ? region: tstr,
   ? software: tstr,
-  ? startTime: timestamp,
+  ? startedAt: timestamp,
   ? sessions: uint,
   ? subscriptions: uint,
   ? subscribers: uint,
@@ -1024,10 +1013,12 @@ relay-set = {
   ? queuedBytes: uint,
   ? objectsDropped: counter,
   ? bytesDropped: counter,
+  ? objectsExpired: counter,
+  ? bytesExpired: counter,
   ? cacheHits: counter,
   ? cacheMisses: counter,
-  ? cacheBytes: uint,
-  ? cpuTime: seconds,
+  ? cachedBytes: uint,
+  ? totalCpuTime: seconds,
   ? cpuCapacity: number,
   ? residentMemory: uint,
   * ext-key => any,
@@ -1046,6 +1037,8 @@ relay-track-set = {
   ? subscriberBytesSent: counter,
   ? objectsDropped: counter,
   ? bytesDropped: counter,
+  ? objectsExpired: counter,
+  ? bytesExpired: counter,
   * ext-key => any,
 }
 
@@ -1061,13 +1054,15 @@ relay-link-set = {
 }
 
 $$subscription-members //= (
-  ? objectsForwarded: counter,
-  ? bytesForwarded: counter,
+  ? objectsSent: counter,
+  ? bytesSent: counter,
   ? objectsDropped: counter,
   ? bytesDropped: counter,
+  ? objectsExpired: counter,
+  ? bytesExpired: counter,
   ? queuedObjects: uint,
   ? queuedBytes: uint,
-  ? deliveryStalls: counter,
+  ? deliveryStallCount: counter,
   ? totalDeliveryStallTime: seconds,
   ? deliveryStallThreshold: seconds,
 )
@@ -1078,25 +1073,14 @@ $$subscription-members //= (
 # Open Issues {#open-issues}
 {:removeinrfc="true"}
 
-1. Should the session-level analytics track have a sub-space, so that an
-   endpoint can ask for part of its peer's reports, such as those about one
-   subscription? A client with many subscriptions could then bound the size of
-   the relay's view. Candidate forms are (a) a track for each subscription, named
-   by its Request ID in the namespace `.session`, `analytics`, to which the peer
-   subscribes one by one or by prefix with SUBSCRIBE_TRACKS: each track carries
-   only the sets of its subscription and ends with it, but the namespace needs a
-   registration of its own and each subscription costs one more; and (b) one
-   track, with a SUBSCRIBE parameter that selects metric set types or
-   subscriptions: no new names, and REQUEST_UPDATE can change the selection, but
-   the parameter needs a registration of its own.
-2. Which members of the `relay` set should every relay report?
-3. How should a relay count the members of {{subscription-members}} when it serves
+1. Which members of the `relay` set should every relay report?
+2. How should a relay count the members of {{subscription-members}} when it serves
    several subscriptions with one delivery?
-4. Should guidance carry further information about the hop, such as the name or
+3. Should guidance carry further information about the hop, such as the name or
    region of the edge relay, or a sampling rate? The session UID already lets
    the operator find its own records of the session, and a relay samples by
    asking for reports on some sessions only.
-5. Should an endpoint be able to start its session-level analytics track with
+4. Should an endpoint be able to start its session-level analytics track with
    PUBLISH, so that a client can offer its reports without waiting for the
    relay's SUBSCRIBE? {{MOQT}} passes a PUBLISH for an unrecognized
    session-level track to the application, which then has to handle it.
