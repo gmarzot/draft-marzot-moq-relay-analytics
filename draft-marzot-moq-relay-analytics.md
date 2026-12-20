@@ -941,9 +941,9 @@ few sources, or a series of aggregates, can still reveal the activity of one cli
 A relay or collector SHOULD NOT disclose an aggregate over so few sources that it
 describes an identifiable client.
 
-Track namespaces and names in `relay-track` sets can reveal what is watched, and a
-relay MAY omit them as {{MOQ-ANALYTICS}} describes. No metric set in this document
-carries a network address of a client.
+Track namespaces and names in `relay-track` sets go to the relay's operator, which
+carries the tracks, and in aggregated sets to the requesting party, which publishes
+them. No metric set in this document carries a network address of a client.
 
 The session UID links the records of a session held by different parties. It
 links nothing across sessions, and access to the joined records is subject to the
