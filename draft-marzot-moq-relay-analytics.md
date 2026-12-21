@@ -696,11 +696,13 @@ A relay uses the track to:
 ## The .session/analytics Track
 
 The track has a Track Namespace of one field, `.session`, and the Track Name
-`analytics`. Either endpoint of a session MAY serve it. Each endpoint requests
-the other's track with SUBSCRIBE. The Full Track Name is the same in both
-directions: a SUBSCRIBE asks for the track of the endpoint that receives it.
+`analytics`. Either endpoint of a session MAY serve it. An endpoint requests the
+other's track with SUBSCRIBE, and a client can also deliver its own with PUBLISH
+({{client-reports}}). The Full Track Name is the same in every case: a SUBSCRIBE
+asks for the track of the endpoint that receives it, and a PUBLISH offers the
+track of the endpoint that sends it.
 
-Each endpoint serves one such track, which carries all of its reports about the
+Each endpoint has one such track, which carries all of its reports about the
 session. The relay narrows the client's reports with the metric sets and the
 interval that its guidance asks for ({{guidance}}). A later document can define
 further session-level tracks, for example for part of an endpoint's reports.
@@ -712,7 +714,7 @@ continue the session when it is rejected.
 
 The track carries Metric Reports in the JSON encoding of {{MOQ-ANALYTICS}}, mapped
 to Groups and Objects as {{MOQ-ANALYTICS}} defines for analytics tracks. The
-endpoint that serves the track:
+endpoint that serves or publishes the track:
 
 * sends reports only while the subscription is established and not paused;
 * SHOULD use the publisher priority 255, the lowest, so that reports yield to
@@ -790,9 +792,13 @@ session. It is separate from the request that a catalog makes on behalf of the
 service that publishes the content, and the client honors each as its
 configuration allows. With guidance, a relay tells the client:
 
+* without `connectionURI`, that the operator asks for the client's reports on
+  this session, on the client's session-level analytics track
+  ({{client-reports}});
 * in `connectionURI`, `namespace`, `trackName`, and `authInfo`, an analytics
   track on which the operator asks for the client's reports at a collection
-  point, for example to keep the work of reading reports off the relay; and
+  point instead, for example to keep the work of reading reports off the relay;
+  and
 * in `metricSets` and `reportInterval`, the metric sets and the interval that the
   operator asks for, there or on the client's session-level analytics track
   ({{client-reports}}).
@@ -820,13 +826,22 @@ sessions of that sample only.
 
 ## Reports from the Client {#client-reports}
 
-A relay asks for the client's own Metric Reports about the session by subscribing
-to the client's session-level analytics track. A client MUST NOT serve the track
-unless its configuration enables reporting for the server of the session; a
-server that subscribes to the track does not by itself enable it
+A relay asks for the client's own Metric Reports about the session in either of
+two ways, or both, as its configuration decides ({{MOQ-ANALYTICS}}):
+
+* by guidance without `connectionURI` ({{guidance}}), after which the client
+  publishes its session-level analytics track on the session with PUBLISH, which
+  the relay accepts or refuses; or
+* by subscribing to the client's session-level analytics track.
+
+The first leaves every request on the session to the client. A client MUST NOT
+serve or publish the track unless its configuration enables reporting for the
+server of the session; neither a subscription nor guidance enables it by itself
 ({{MOQ-ANALYTICS}}). A client that does not serve the track rejects the request
-with DOES_NOT_EXIST, so the rejection does not tell the relay whether the client
-implements the track.
+with DOES_NOT_EXIST, and one that does not publish it gives no answer to the
+guidance, so the relay cannot tell whether the client implements the track. A
+relay that requires the reports, for example before it serves a client's other
+requests, does so by its own policy, which this document does not define.
 
 The client's reports arrive on the session that they describe. The relay joins
 them with its own metric sets for that session without an identifier
