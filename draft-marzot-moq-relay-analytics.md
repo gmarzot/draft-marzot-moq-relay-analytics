@@ -64,8 +64,8 @@ subscribers count the Objects of a track. It describes how a collector joins the
 reports, using the session UID that the server of a session assigns, and aggregates
 them across reporters and relays. It also defines a session-level track on which a
 relay gives the client of a session the relay's view of that session and guidance
-on where to deliver analytics, and on which the client can send the relay its own
-reports about the session.
+on the analytics that the relay asks for, and on which the client can send the
+relay its own reports about the session.
 
 --- middle
 
@@ -93,8 +93,8 @@ defines:
 * how a collector joins the reports of a delivery ({{joining}}) and aggregates
   them ({{aggregation}}); and
 * a session-level track on which a relay gives the client of a session its view
-  of that session and guidance on where to deliver analytics, and receives the
-  client's own reports about the session ({{session-track}}).
+  of that session and guidance on the analytics that the relay asks for, and
+  receives the client's own reports about the session ({{session-track}}).
 
 ## Division of Work
 
@@ -160,8 +160,8 @@ Session-Level Analytics Track:
 
 Guidance:
 : A request that the server of a MoQT session gives its client on its
-  session-level analytics track, saying where and how the client delivers its
-  Metric Reports ({{guidance}}).
+  session-level analytics track, saying which Metric Reports the server asks for
+  and where ({{guidance}}).
 
 Session UID:
 : A value that the server of a MoQT session assigns and sends to the client, in
@@ -337,7 +337,8 @@ over an interval. It indicates where a problem is likely to be, not its cause.
 | `queuedObjects` rises and `objectsSent` does not increase, or `deliveryStallCount` increases | Sending toward the subscriber: the relay's `transport` set for the session (`totalCongestionBlockedTime`, `totalFlowBlockedTime`), or the relay's load (`relay`) |
 | `objectsExpired` increases | Objects wait longer than their delivery timeout: sending toward the subscriber, as in the row above, or a delivery timeout too short for the path |
 | `objectsDropped` increases more than `objectsExpired` | The relay's policy, for example toward a subscriber that fell too far behind |
-| None of `objectsSent`, `objectsDropped`, and `queuedObjects` increases | Upstream of the relay, or the relay's filters or policy for the subscription |
+| None of `objectsSent`, `objectsDropped`, and `queuedObjects` increases | Upstream of the relay, or the relay's filters or policy for the subscription. A subscription with `paused` set to `true`, or whose `totalPauseTime` increases, receives no Objects by request of its subscriber |
+| `firstObjectTime` of the relay's `subscription` set is long | The relay's source for the track: a cache miss and the session or relay upstream (`relay-track`, `relay-link`) |
 | `objectsSent` increases, but the subscriber's `objectsReceived` does not | The last hop, or the subscriber's transport |
 | Objects arrive, but frames are not decoded or playback stalls | The subscriber's media or playback layer (`inbound-media`, `playback`) |
 {: title="Locating a Problem"}
@@ -687,8 +688,8 @@ A relay uses the track to:
   state of the relay's queues and of the QUIC connection in the direction toward
   the client. They show where the delivery of a subscription stopped
   ({{reading-view}});
-* tell the client where the relay's operator wants the client's analytics
-  delivered ({{guidance}}); and
+* tell the client which reports the relay's operator asks for, and where
+  ({{guidance}}); and
 * receive the client's own Metric Reports about the session
   ({{client-reports}}).
 
@@ -713,8 +714,7 @@ The track carries Metric Reports in the JSON encoding of {{MOQ-ANALYTICS}}, mapp
 to Groups and Objects as {{MOQ-ANALYTICS}} defines for analytics tracks. The
 endpoint that serves the track:
 
-* sends reports only while the subscription is established and its forward
-  state allows it;
+* sends reports only while the subscription is established and not paused;
 * SHOULD use the publisher priority 255, the lowest, so that reports yield to
   media; and
 * MAY end the track at any time with PUBLISH_DONE.
@@ -790,43 +790,25 @@ session. It is separate from the request that a catalog makes on behalf of the
 service that publishes the content, and the client honors each as its
 configuration allows. With guidance, a relay tells the client:
 
-* in `delivery`, where the client delivers the analytics tracks that it would
-  publish on this session by reverse-path delivery: on this session (`session`,
-  the default), at the collection point that `connectionURI` names
-  (`collector`), or at neither (`none`);
-* in `namespace`, `trackName`, and `authInfo`, an analytics track on which the
-  operator asks for the client's reports at that collection point; and
+* in `connectionURI`, `namespace`, `trackName`, and `authInfo`, an analytics
+  track on which the operator asks for the client's reports at a collection
+  point, for example to keep the work of reading reports off the relay; and
 * in `metricSets` and `reportInterval`, the metric sets and the interval that the
-  operator asks for, there or on the client's session-level analytics track.
+  operator asks for, there or on the client's session-level analytics track
+  ({{client-reports}}).
 
-A relay chooses `delivery` by what it does with analytics:
+A relay that names a collection point in guidance is responsible for ensuring
+that the collection point accepts the authorization that `authInfo` gives.
 
-* `session` when it forwards or aggregates the analytics tracks that arrive on
-  the reverse path;
-* `collector` when its operator collects analytics at another collection point,
-  for example to keep the work of reading reports off the relay; and
-* `none` when it accepts no analytics tracks on the session, for example under
-  load.
-
-With `collector`, the client publishes those analytics tracks at the collection
-point instead of on the session, each with the namespace, name, and
-authorization that its own request gives. This has the effect of a Redirect,
-given before or after the client publishes the tracks. A relay that moves
-analytics tracks to a collection point is responsible for ensuring that the
-collection point accepts their authorization, as for a Redirect
-({{MOQ-ANALYTICS}}). With `none`, the client does not publish them, and ends
-those that it already publishes on the session. `delivery` does not apply to the
-client's session-level analytics track, which the relay asks for by subscribing
-({{client-reports}}).
-
-Guidance concerns only the session on which it is served. It does not apply to
-analytics tracks that the client delivers to other collection points. Each
-`guidance` map replaces the one before it. A relay that gives guidance includes
-it in every report in which it includes every current metric set, and in the
-first report after the guidance changes. A relay can change its guidance during
-the session, for example when its load changes. The client then moves its
-analytics tracks, does not resend reports that it has already delivered, and
-continues their `sequence`.
+Guidance concerns only the session on which it is served and the reports that
+the relay asks for. It does not change the analytics tracks that the client
+delivers for other requests, such as a catalog's. Each `guidance` map replaces
+the one before it. A relay that gives guidance includes it in every report in
+which it includes every current metric set, and in the first report after the
+guidance changes. A relay can change its guidance during the session, for
+example when its load changes. The client then moves the track that guidance
+asks for, does not resend reports that it has already delivered, and continues
+their `sequence`.
 
 Guidance does not enable reporting, and does not widen the metric sets that the
 client's configuration permits. A client honors the relay's requests only when
@@ -895,11 +877,9 @@ A `connectionURI` in guidance ({{guidance}}) directs a client to another
 endpoint. A client MUST NOT follow a `connectionURI` from guidance that it did
 not receive from the server of an authenticated MoQT session ({{MOQ-ANALYTICS}}).
 Tokens in guidance SHOULD be scoped to the analytics track and have a short
-lifetime. Guidance lets a relay move the analytics tracks that the client
-publishes on its session to another collection point, or stop them, as a
-Redirect or a refusal can. It gives the relay no control over analytics tracks
-that the client delivers to other collection points, and does not enable
-reporting.
+lifetime. Guidance lets a relay ask for reports at another collection point, as
+a catalog can. It gives the relay no control over analytics tracks that the
+client delivers for other requests, and does not enable reporting.
 
 Reports on a client's session-level analytics track are claims of that client. A
 relay SHOULD limit their size and rate, as for any analytics track
