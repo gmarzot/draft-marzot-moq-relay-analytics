@@ -721,8 +721,8 @@ endpoint that serves or publishes the track:
   media; and
 * MAY end the track at any time with PUBLISH_DONE.
 
-A server chooses its reporting interval, which SHOULD NOT be shorter than one
-second, within what the client's report request asks for. A client uses the
+A server chooses its reporting interval within what the client's report request
+asks for. A client uses the
 interval that the server's report request asks for, or that its configuration
 gives.
 
