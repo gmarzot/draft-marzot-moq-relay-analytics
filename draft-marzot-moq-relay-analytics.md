@@ -63,9 +63,9 @@ MoQT analytics data model. It aligns the points at which publishers, relays, and
 subscribers count the Objects of a track. It describes how a collector joins their
 reports, using the session UID that the server of a session assigns, and aggregates
 them across reporters and relays. It also defines a session-level track on which a
-relay gives the client of a session the relay's view of that session and guidance
-on the analytics that the relay asks for, and on which the client can send the
-relay its own reports about the session.
+relay gives the client of a session the relay's view of that session and its
+request for the client's analytics, and on which the client can send the relay
+its own reports about the session and its request for the relay's.
 
 --- middle
 
@@ -93,8 +93,8 @@ defines:
 * how a collector joins the reports of a delivery ({{joining}}) and aggregates
   them ({{aggregation}}); and
 * a session-level track on which a relay gives the client of a session its view
-  of that session and guidance on the analytics that the relay asks for, and
-  receives the client's own reports about the session ({{session-track}}).
+  of that session and its request for the client's analytics, and receives the
+  client's own reports about the session and its requests ({{session-track}}).
 
 ## Division of Work
 
@@ -106,7 +106,7 @@ The following table shows where each part of the model is specified.
 | Metric sets that any endpoint reports | {{MOQ-ANALYTICS}} |
 | Metric Reports, analytics tracks, and their delivery | {{MOQ-ANALYTICS}} |
 | The SESSION_UID Setup Option, and joining the metric sets of one session | {{MOQ-ANALYTICS}} |
-| The session-level analytics track from the client's side, and guidance | {{MOQ-ANALYTICS}} |
+| The session-level analytics track from the client's side, and report requests | {{MOQ-ANALYTICS}} |
 | Analytics flows and counting points | This document |
 | Metric sets of a relay, and how they are produced | This document |
 | Joining along a delivery, and aggregation | This document |
@@ -158,10 +158,10 @@ Session-Level Analytics Track:
 : A session-level track ({{MOQT}}) on which one endpoint of a MoQT session sends
   the other Metric Reports about that session ({{session-track}}).
 
-Guidance:
-: A request that the server of a MoQT session gives its client on its
-  session-level analytics track, saying which Metric Reports the server asks for
-  and where ({{guidance}}).
+Report request:
+: A request that either endpoint of a MoQT session gives the other on its
+  session-level analytics track, saying which Metric Reports it asks for, how
+  often, and, from a server, where ({{report-request}}).
 
 Session UID:
 : A value that the server of a MoQT session assigns and sends to the client, in
@@ -224,7 +224,7 @@ Aggregate:
 | Flow | From, to | Carries | Specified in |
 |---|---|---|---|
 | F1 | A publisher or subscriber, to its edge relay by reverse path, including on its session-level analytics track, or to another collection point | Its own metric sets | {{MOQ-ANALYTICS}}, {{client-reports}} |
-| F2 | A relay, to the client of a session | The relay's metric sets about that session only, and guidance | {{session-track}} |
+| F2 | A relay, to the client of a session | The relay's metric sets about that session only, and its report request | {{session-track}} |
 | F3 | A relay, or its relay agent, to the operator's collector | The relay's metric sets ({{relay-metrics}}) | This document |
 {: title="Analytics Flows"}
 
@@ -237,7 +237,7 @@ Each flow has its own audience:
   relay's operator asked for them and is the requesting party
   ({{client-reports}}).
 * F2 reports are read by the client of the session, and carry only measurements of
-  that session and guidance for it.
+  that session and the relay's report request.
 * F3 reports are read by the operator. They need not travel over MoQT: an operator
   can export the same metric sets to a monitoring system ({{export}}).
 
@@ -689,9 +689,9 @@ A relay uses the track to:
   the client. They show where the delivery of a subscription stopped
   ({{reading-view}});
 * tell the client which reports the relay's operator asks for, and where
-  ({{guidance}}); and
-* receive the client's own Metric Reports about the session
-  ({{client-reports}}).
+  ({{report-request}}); and
+* receive the client's own Metric Reports about the session, and its request for
+  the relay's ({{client-reports}}).
 
 ## The .session/analytics Track
 
@@ -703,8 +703,8 @@ asks for the track of the endpoint that receives it, and a PUBLISH offers the
 track of the endpoint that sends it.
 
 Each endpoint has one such track, which carries all of its reports about the
-session. The relay narrows the client's reports with the metric sets and the
-interval that its guidance asks for ({{guidance}}). A later document can define
+session. Each endpoint narrows the other's reports with the metric sets and the
+interval that its report request asks for ({{report-request}}). A later document can define
 further session-level tracks, for example for part of an endpoint's reports.
 
 An endpoint that does not serve the track rejects the request with
@@ -722,8 +722,9 @@ endpoint that serves or publishes the track:
 * MAY end the track at any time with PUBLISH_DONE.
 
 A server chooses its reporting interval, which SHOULD NOT be shorter than one
-second. A client uses the interval that the server's guidance requests, or that
-its configuration gives.
+second, within what the client's report request asks for. A client uses the
+interval that the server's report request asks for, or that its configuration
+gives.
 
 The reporter `id` in a relay's reports on the track identifies the relay for this
 track only, and MAY differ from the one in the relay's other reports. Each
@@ -778,19 +779,20 @@ its peer as {{MOQ-ANALYTICS}} describes. The collector then has both views of th
 session in one report, although it has no connection to the relay. With the
 `sessionUid` in the relay's `session` set, it can also find the records that the
 relay's operator collected for the same session, if it is authorized to see them.
-The client does not pass on the relay's `guidance`, which can carry
+The client does not pass on the relay's `reportRequest`, which can carry
 authorization.
 
 Metric sets that a client passes on are claims of that client. A collector SHOULD
 use the relay's own records where it has them.
 
-## Guidance to the Client {#guidance}
+## Report Requests {#report-request}
 
-A relay MAY give guidance in the `guidance` field of its reports on the track
-({{MOQ-ANALYTICS}}). Guidance is the request of the relay's operator for this
-session. It is separate from the request that a catalog makes on behalf of the
-service that publishes the content, and the client honors each as its
-configuration allows. With guidance, a relay tells the client:
+Each endpoint MAY include a report request in its reports on the track
+({{MOQ-ANALYTICS}}). A report request is the request of that endpoint's operator
+for this session. A relay's request is separate from the request that a catalog
+makes on behalf of the service that publishes the content, and the client honors
+each as its configuration allows. With its report request, a relay tells the
+client:
 
 * without `connectionURI`, that the operator asks for the client's reports on
   this session, on the client's session-level analytics track
@@ -798,28 +800,33 @@ configuration allows. With guidance, a relay tells the client:
 * in `connectionURI`, `namespace`, `trackName`, and `authInfo`, an analytics
   track on which the operator asks for the client's reports at a collection
   point instead, for example to keep the work of reading reports off the relay;
-  and
 * in `metricSets` and `reportInterval`, the metric sets and the interval that the
-  operator asks for, there or on the client's session-level analytics track
-  ({{client-reports}}).
+  operator asks for, there or on the client's session-level analytics track; and
+* in `deltaReports`, whether it accepts delta reports ({{MOQ-ANALYTICS}}).
 
-A relay that names a collection point in guidance is responsible for ensuring
-that the collection point accepts the authorization that `authInfo` gives.
+A relay that names a collection point in its report request is responsible for
+ensuring that the collection point accepts the authorization that `authInfo`
+gives.
 
-Guidance concerns only the session on which it is served and the reports that
-the relay asks for. It does not change the analytics tracks that the client
-delivers for other requests, such as a catalog's. Each `guidance` map replaces
-the one before it. A relay that gives guidance includes it in every report in
-which it includes every current metric set, and in the first report after the
-guidance changes. A relay can change its guidance during the session, for
-example when its load changes. The client then moves the track that guidance
-asks for, does not resend reports that it has already delivered, and continues
-their `sequence`.
+A client's report request, in its reports on its own track, tells the relay which
+of the relay's metric sets it wants, how often, and whether it accepts delta
+reports. Without one, a relay sends the minimum: its `session` set, with the
+session UID, and its own report request. A relay honors a client's request as its
+policy allows, and MAY send less, for example under load.
 
-Guidance does not enable reporting, and does not widen the metric sets that the
-client's configuration permits. A client honors the relay's requests only when
-its configuration enables reporting for the server of the session
-({{MOQ-ANALYTICS}}).
+A report request concerns only the session on which it is sent and the reports
+that it asks for. It does not change the analytics tracks that the client
+delivers for other requests, such as a catalog's. Each report request replaces
+the one before it. An endpoint that gives one includes it in every report in which
+it includes every current metric set, and in the first report after it changes. A
+relay can change its request during the session, for example when its load
+changes. The client then moves the track that the relay asks for, does not resend
+reports that it has already delivered, and continues their `sequence`.
+
+A report request does not enable reporting, and does not widen the metric sets
+that the other endpoint's configuration or policy permits. A client honors the
+relay's requests only when its configuration enables reporting for the server of
+the session ({{MOQ-ANALYTICS}}).
 
 A relay that wants the reports of a sample of its clients asks for them on the
 sessions of that sample only.
@@ -829,17 +836,20 @@ sessions of that sample only.
 A relay asks for the client's own Metric Reports about the session in either of
 two ways, or both, as its configuration decides ({{MOQ-ANALYTICS}}):
 
-* by guidance without `connectionURI` ({{guidance}}), after which the client
-  publishes its session-level analytics track on the session with PUBLISH, which
-  the relay accepts or refuses; or
+* by a report request without `connectionURI` ({{report-request}}), after which
+  the client publishes its session-level analytics track on the session with
+  PUBLISH, which the relay accepts or refuses; or
 * by subscribing to the client's session-level analytics track.
 
 The first leaves every request on the session to the client. A client MUST NOT
 serve or publish the track unless its configuration enables reporting for the
-server of the session; neither a subscription nor guidance enables it by itself
+server of the session; neither a subscription nor a report request enables it by
+itself
 ({{MOQ-ANALYTICS}}). A client that does not serve the track rejects the request
 with DOES_NOT_EXIST, and one that does not publish it gives no answer to the
-guidance, so the relay cannot tell whether the client implements the track. A
+report request, so the relay cannot tell whether the client implements the track.
+A client can also publish its track only to carry its own report request, in
+reports without metric sets. A
 relay that requires the reports, for example before it serves a client's other
 requests, does so by its own policy, which this document does not define.
 
@@ -888,13 +898,14 @@ A relay does no work upstream to produce its view of a session ({{relay-view}}),
 which prevents a client from using the session-level track to make a relay
 subscribe, fetch, or fill its cache.
 
-A `connectionURI` in guidance ({{guidance}}) directs a client to another
-endpoint. A client MUST NOT follow a `connectionURI` from guidance that it did
-not receive from the server of an authenticated MoQT session ({{MOQ-ANALYTICS}}).
-Tokens in guidance SHOULD be scoped to the analytics track and have a short
-lifetime. Guidance lets a relay ask for reports at another collection point, as
-a catalog can. It gives the relay no control over analytics tracks that the
-client delivers for other requests, and does not enable reporting.
+A `connectionURI` in a report request ({{report-request}}) directs a client to
+another endpoint. A client MUST NOT follow a `connectionURI` from a report
+request that it did not receive from the server of an authenticated MoQT session
+({{MOQ-ANALYTICS}}). Tokens in a report request SHOULD be scoped to the analytics
+track and have a short lifetime. A report request lets a relay ask for reports at
+another collection point, as a catalog can. It gives the relay no control over
+analytics tracks that the client delivers for other requests, and does not enable
+reporting.
 
 Reports on a client's session-level analytics track are claims of that client. A
 relay SHOULD limit their size and rate, as for any analytics track
@@ -1071,7 +1082,7 @@ $$subscription-members //= (
 1. Which members of the `relay` set should every relay report?
 2. How should a relay count the members of {{subscription-members}} when it serves
    several subscriptions with one delivery?
-3. Should guidance carry further information about the hop, such as the name or
+3. Should a report request carry further information about the hop, such as the name or
    region of the edge relay, or a sampling rate? The session UID already lets
    the operator find its own records of the session, and a relay samples by
    asking for reports on some sessions only.
