@@ -1,6 +1,6 @@
 {
   "magic": "E!vIA5L86J2I",
-  "timestamp": "2026-12-20T02:37:22.392318+00:00",
+  "timestamp": "2026-12-22T04:37:32.817429+00:00",
   "repo": "gmarzot/draft-marzot-moq-relay-analytics",
   "labels": [
     {
@@ -192,6 +192,34 @@
       "mergedBy": "gmarzot",
       "mergeCommit": {
         "oid": "c83c79c7fa10fc8925699bb3ffdb7e2934ea49f3"
+      },
+      "comments": [],
+      "reviews": []
+    },
+    {
+      "number": 6,
+      "id": "PR_kwDOWR-5lM8AAAABY0QgHg",
+      "title": "Session-level analytics track, member names, expired drops, pause rows, guidance without delivery",
+      "url": "https://github.com/gmarzot/draft-marzot-moq-relay-analytics/pull/6",
+      "state": "MERGED",
+      "author": "gmarzot",
+      "authorAssociation": "OWNER",
+      "assignees": [],
+      "labels": [],
+      "body": "Brings the relay draft to the state the analytics PoC follows (aiomoqt#658 relay reports).\n\n- **Session-level analytics track** from the relay's side: the relay's view of the session and its guidance. A relay asks for the client's reports by guidance (the client publishes, the relay accepts or refuses), by subscribing, or both, as its configuration decides. Requiring the reports is the relay's own policy.\n- **Member names** follow the naming table: startedAt, totalCpuTime, cachedBytes, objectsSent/bytesSent on subscription, deliveryStallCount.\n- **objectsExpired/bytesExpired** on relay, relay-track and subscription, apart from policy drops; the Locating table tells the two apart, and gains rows for a paused subscription and a long firstObjectTime.\n- **Track names** go to the relay operator, and in aggregated sets to the requesting party.\n- **Guidance** names the reports the relay asks for and where. `delivery` and the relay's choice among its values are removed.\n- **Export** cut to a scope statement; the session-UID rule moves to Privacy; unused references are removed.\n\nChecks: builds with kramdown-rfc and xml2rfc with no warnings. The CDDL from both drafts accepts real relay reports from aiomoqt-relay, including the new members and final sets.",
+      "createdAt": "2026-12-21T20:33:55Z",
+      "updatedAt": "2026-12-21T20:35:50Z",
+      "baseRepository": "gmarzot/draft-marzot-moq-relay-analytics",
+      "baseRefName": "main",
+      "baseRefOid": "c83c79c7fa10fc8925699bb3ffdb7e2934ea49f3",
+      "headRepository": "gmarzot/draft-marzot-moq-relay-analytics",
+      "headRefName": "gmarzot-session-track",
+      "headRefOid": "43a8060ea67403def39a6e21f55dfe701dc18b3d",
+      "closedAt": "2026-12-21T20:35:47Z",
+      "mergedAt": "2026-12-21T20:35:47Z",
+      "mergedBy": "gmarzot",
+      "mergeCommit": {
+        "oid": "80b6c967eb4c44a5154fdea9743122e21942a58c"
       },
       "comments": [],
       "reviews": []
