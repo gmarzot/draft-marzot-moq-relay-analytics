@@ -4,8 +4,8 @@
 
 Media Over QUIC                                                G. Marzot
 Internet-Draft                                                    Oracle
-Intended status: Standards Track                        22 December 2026
-Expires: 25 June 2027
+Intended status: Standards Track                        24 December 2026
+Expires: 27 June 2027
 
 
              Relay Analytics for Media over QUIC Transport
@@ -59,7 +59,7 @@ Status of This Memo
    time.  It is inappropriate to use Internet-Drafts as reference
    material or to cite them other than as "work in progress."
 
-   This Internet-Draft will expire on 25 June 2027.
+   This Internet-Draft will expire on 27 June 2027.
 
 Copyright Notice
 
@@ -936,6 +936,8 @@ Table of Contents
    *  the session set, with the sessionUid of the session;
 
    *  the transport set, as measured by the relay;
+
+   *  the requests sets of the session;
 
    *  outbound-track and inbound-track sets for the tracks that the
       relay sends and receives on the session; and
