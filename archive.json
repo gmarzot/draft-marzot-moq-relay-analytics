@@ -1,6 +1,6 @@
 {
   "magic": "E!vIA5L86J2I",
-  "timestamp": "2026-12-22T04:37:32.817429+00:00",
+  "timestamp": "2026-12-24T03:53:28.933134+00:00",
   "repo": "gmarzot/draft-marzot-moq-relay-analytics",
   "labels": [
     {
@@ -220,6 +220,62 @@
       "mergedBy": "gmarzot",
       "mergeCommit": {
         "oid": "80b6c967eb4c44a5154fdea9743122e21942a58c"
+      },
+      "comments": [],
+      "reviews": []
+    },
+    {
+      "number": 7,
+      "id": "PR_kwDOWR-5lM8AAAABZGWthA",
+      "title": "Report requests in both directions",
+      "url": "https://github.com/gmarzot/draft-marzot-moq-relay-analytics/pull/7",
+      "state": "MERGED",
+      "author": "gmarzot",
+      "authorAssociation": "OWNER",
+      "assignees": [],
+      "labels": [],
+      "body": "Follows the client draft: guidance becomes the report request. The relay's report request asks for the client's reports, with `deltaReports` added. The client's report request, on its own track, asks for the relay's metric sets, interval and delta reports. Without one, the relay sends the minimum (its `session` set with the session UID, and its own request) and honors the client's request as its policy allows. Builds with no warnings.",
+      "createdAt": "2026-12-22T15:14:02Z",
+      "updatedAt": "2026-12-22T15:17:23Z",
+      "baseRepository": "gmarzot/draft-marzot-moq-relay-analytics",
+      "baseRefName": "main",
+      "baseRefOid": "80b6c967eb4c44a5154fdea9743122e21942a58c",
+      "headRepository": "gmarzot/draft-marzot-moq-relay-analytics",
+      "headRefName": "gmarzot-report-request",
+      "headRefOid": "f94dab6c8b00a463cd01bb031aeb9b5e96b1837d",
+      "closedAt": "2026-12-22T15:17:21Z",
+      "mergedAt": "2026-12-22T15:17:21Z",
+      "mergedBy": "gmarzot",
+      "mergeCommit": {
+        "oid": "e4b91265bf811da52219baafe4551a4732e9c0f7"
+      },
+      "comments": [],
+      "reviews": []
+    },
+    {
+      "number": 8,
+      "id": "PR_kwDOWR-5lM8AAAABZNX7nA",
+      "title": "No one-second floor on the session track's interval",
+      "url": "https://github.com/gmarzot/draft-marzot-moq-relay-analytics/pull/8",
+      "state": "MERGED",
+      "author": "gmarzot",
+      "authorAssociation": "OWNER",
+      "assignees": [],
+      "labels": [],
+      "body": "Follows the client draft: no absolute timing rules. A server chooses its reporting interval within what the client's report request asks for. Builds with no warnings.",
+      "createdAt": "2026-12-22T21:16:25Z",
+      "updatedAt": "2026-12-22T21:17:42Z",
+      "baseRepository": "gmarzot/draft-marzot-moq-relay-analytics",
+      "baseRefName": "main",
+      "baseRefOid": "e4b91265bf811da52219baafe4551a4732e9c0f7",
+      "headRepository": "gmarzot/draft-marzot-moq-relay-analytics",
+      "headRefName": "gmarzot-implementer-timing",
+      "headRefOid": "d88b88cdc01f771e411f94089a185066cb785b0a",
+      "closedAt": "2026-12-22T21:17:40Z",
+      "mergedAt": "2026-12-22T21:17:40Z",
+      "mergedBy": "gmarzot",
+      "mergeCommit": {
+        "oid": "85c43f1b87d33027833262280fb31114ed82088a"
       },
       "comments": [],
       "reviews": []
