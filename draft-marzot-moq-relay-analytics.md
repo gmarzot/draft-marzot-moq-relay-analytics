@@ -738,6 +738,7 @@ served:
 
 * the `session` set, with the `sessionUid` of the session;
 * the `transport` set, as measured by the relay;
+* the `requests` sets of the session;
 * `outbound-track` and `inbound-track` sets for the tracks that the relay sends and
   receives on the session; and
 * `subscription` sets for the subscriptions on the session, with the members of
