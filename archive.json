@@ -1,6 +1,6 @@
 {
   "magic": "E!vIA5L86J2I",
-  "timestamp": "2026-12-24T03:53:28.933134+00:00",
+  "timestamp": "2026-12-27T03:05:32.543640+00:00",
   "repo": "gmarzot/draft-marzot-moq-relay-analytics",
   "labels": [
     {
@@ -276,6 +276,36 @@
       "mergedBy": "gmarzot",
       "mergeCommit": {
         "oid": "85c43f1b87d33027833262280fb31114ed82088a"
+      },
+      "comments": [],
+      "reviews": []
+    },
+    {
+      "number": 9,
+      "id": "PR_kwDOWR-5lM8AAAABZ4V-6Q",
+      "title": "Relay's view of a session: requests sets",
+      "url": "https://github.com/gmarzot/draft-marzot-moq-relay-analytics/pull/9",
+      "state": "MERGED",
+      "author": "gmarzot",
+      "authorAssociation": "OWNER",
+      "assignees": [
+        "gmarzot"
+      ],
+      "labels": [],
+      "body": "The Relay's View of a Session: adds \"the `requests` sets of the session\" to what a relay reports on the session's `.session/analytics` track.\n\n**Why:** the relay's reports already include `requests` sets for each session (\"count its requests by kind, direction, and outcome\"), but the list for the session-level track left them out. aiomoqt is adding them to aiomoqt-relay's session reports. The client draft's matching change (`subscribe-tracks` as a request kind, and REQUEST_UPDATE not counted) is a separate PR in that repo.\n\n**Checks:** CI \"Update Editor's Copy\" passed on the branch; the rendered editor's copy shows the new text.\n",
+      "createdAt": "2026-12-24T16:58:53Z",
+      "updatedAt": "2026-12-24T17:20:20Z",
+      "baseRepository": "gmarzot/draft-marzot-moq-relay-analytics",
+      "baseRefName": "main",
+      "baseRefOid": "85c43f1b87d33027833262280fb31114ed82088a",
+      "headRepository": "gmarzot/draft-marzot-moq-relay-analytics",
+      "headRefName": "gmarzot-relay-view-requests",
+      "headRefOid": "e53243a7da76c1c6f5dbd14a35015e9fc6adac61",
+      "closedAt": "2026-12-24T17:20:18Z",
+      "mergedAt": "2026-12-24T17:20:18Z",
+      "mergedBy": "gmarzot",
+      "mergeCommit": {
+        "oid": "d92987da50e93fa5deea1261a9fb39b524e5f0e1"
       },
       "comments": [],
       "reviews": []
